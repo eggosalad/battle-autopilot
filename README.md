@@ -1,4 +1,4 @@
-# Battle Autopilot 0.11.2 (test build)
+# Battle Autopilot 0.12.0 (test build)
 
 Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald,
 HeartGold, SoulSilver, Black and White.
@@ -14,6 +14,9 @@ HeartGold, SoulSilver, Black and White.
 
 - **Switch training:** your weakest Pokemon starts the battle, leaves for a strong
   one, and both get half the experience. Off until you turn it on.
+
+- **Hunt:** press G and it runs back and forth in grass, in a cave or on the water, or fishes,
+  battle after battle, for levels, catches or rare Pokemon.
 
 - **Healing items:** Potions and cures from your bag, in trainer battles, when that wins
   more often than any move or switch. Off until you turn it on, because they are used up.
@@ -55,6 +58,31 @@ below your chosen chance, the line at the top left says why.
 
 A Pokemon that may leave after its turn, such as Abra with Teleport, gets the best ball at
 once instead of being weakened.
+
+### Hunt
+
+Set MODE to AUTO and BATTLE COMPUTER to ALL BATTLES, then press **G**:
+
+- in tall grass or in a cave: it runs back and forth there, and stays on ground with wild Pokemon.
+- while surfing: the same on the water.
+- facing water with a rod: it fishes again and again.
+
+It holds B to run. Red, Blue, Yellow, Gold, Silver and Crystal have no running, so it gets on
+your Bicycle if you have one, and walks if not. FireRed needs the Running Shoes.
+
+- **HUNT WITH G KEY**: LEVELS + CATCHES fights everything and catches what CATCH asks for.
+  RARE ONLY runs from Pokemon you don't need, still catches those you do, and stops
+  after catching a rare one: shiny, one-time, or 5% or less of the encounters there. The
+  5% rule does not work with a rod, because the game does not list what a rod brings.
+- **HUNT STARTS WITH**: G KEY, or G OR STANDING STILL (three seconds, for a controller).
+- **HUNT: ROD**: BEST, GOOD ROD or OLD ROD.
+- **HUNT: STOP AT LEVEL**: 0 is no level. With SWITCH TRAINING it waits for everybody.
+- **HUNT: STOP UNDER HP %**: 40, of your strongest Pokemon or the whole team.
+
+It also stops when you press any button, when somebody faints, when your strongest is almost
+out of PP, when a battle is left to you, after 400 steps without a battle (a Repel?) and
+after 40 casts without a bite. The line at the top left says why. It does not heal or walk
+to a Pokemon Center.
 
 ### Living dex
 

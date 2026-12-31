@@ -85,7 +85,7 @@ function F.load(opts)
   end
   T.sdk.captureRuntime()
   local root, files = os.getenv("MOD_DIR"), {}
-  for _, name in ipairs({ "manifest.json", "main.lua", "catch_rules.lua", "gen3.lua", "sim.lua", "computer.lua", "train.lua", "hands.lua", "living.lua", "items.lua" }) do
+  for _, name in ipairs({ "manifest.json", "main.lua", "catch_rules.lua", "gen3.lua", "sim.lua", "computer.lua", "train.lua", "hands.lua", "living.lua", "items.lua", "hunt.lua" }) do
     local f = assert(io.open(root .. "/" .. name)); files["mods/battle_autopilot/" .. name] = f:read("*a"); f:close()
   end
   local loader = require("src.mods.Loader").new({ fs = T.sdk.memfs(files), generation = 3, version = GAME })

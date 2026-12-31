@@ -55,8 +55,22 @@ return function(mod)
       description = "Then the battle is yours. No limit for shiny or one-time." },
     { key = "fancy", label = "USE SPECIAL BALLS", type = "toggle", default = false,
       description = "Premier and Luxury Balls, and the ones Kurt makes. The Master Ball is never thrown." },
+    { key = "hunt", label = "HUNT WITH G KEY", type = "choice", default = "levels",
+      choices = { { "LEVELS + CATCHES", "levels" }, { "RARE ONLY", "rare" } },
+      description = "Press G in grass, in a cave, while surfing, or facing water with a rod. RARE ONLY runs from Pokemon you don\'t need and stops after a rare catch." },
+    { key = "hunt_start", label = "HUNT STARTS WITH", type = "choice", default = "key",
+      choices = { { "G KEY", "key" }, { "G OR STANDING STILL", "still" } },
+      description = "STANDING STILL: three seconds without a button, for playing with a controller." },
+    { key = "hunt_rod", label = "HUNT: ROD", type = "choice", default = "best",
+      choices = { { "BEST", "best" }, { "GOOD ROD", "GOOD_ROD" }, { "OLD ROD", "OLD_ROD" } },
+      description = "Each rod finds other Pokemon. BEST if you don't have the one chosen." },
+    { key = "hunt_level", label = "HUNT: STOP AT LEVEL", type = "number", default = 0, min = 0, max = 100, step = 1,
+      description = "0 is no level. With SWITCH TRAINING it waits for everybody, else for your first Pokemon." },
+    { key = "hunt_hp", label = "HUNT: STOP UNDER HP %", type = "number", default = 40, min = 10, max = 90, step = 5,
+      description = "Of your strongest Pokemon, or of the whole team. It also stops when somebody faints." },
   })
   local function option(key) return mod.options:get(key) end
+  local Hunt = part("hunt.lua", mod, option)
   local function options()
     return { catch = option("catch"), reserve = option("reserve"), goodEnough = option("good") / 100,
       maxBalls = option("max"), fancyBalls = option("fancy") }
@@ -77,11 +91,13 @@ return function(mod)
   local LINES, SLICE, LONGEST = 200, 0.006, 75
   local LONGEST_PLAN, MOST_RUNS = 240, 3   -- training: frames to plan, runs in a row
   local MOST_ITEMS = 5 -- healing items in one battle
+  local MOST_FLED = 4  -- tries to leave a battle before it is fought
   local TIRED = 0.4    -- with less HP than this, balls are thrown at once
   local BAD = 0.25     -- a wild battle this unlikely to be won goes back to the player
   -- Reasons not to catch that still leave an ordinary battle to be fought.
   local FIGHT = { low_hp = true, off = true, trainer = true, caught = true, reserve = true, no_balls = true,
     max_balls = true, storage = true }
+  local EMPTY = { no_balls = true, reserve = true, storage = true }     -- no use looking on
   local DIRECTIONS = { "up", "down", "left", "right" }
 
   local game, intentId = nil, 0
@@ -96,6 +112,7 @@ return function(mod)
 
   local function handBack(why)
     run.manual, run.step, badge = true, nil, "YOU PLAY: " .. why
+    Hunt.stop("this battle is yours. " .. why)
     mod.log:warn("%s", why)
   end
 
@@ -357,6 +374,19 @@ return function(mod)
     local verdict, detail = Rules.decide(facts, options())
     run.rare = nil
     run.name, run.special = facts.name, facts.special
+    local looking = Hunt.active() and st.wild and not run.special and not facts.ghost
+    if looking and run.uncommon == nil then run.uncommon, run.shiny = Hunt.rare(facts), facts.shiny end
+    if looking and verdict == "leave" and option("mode") == "auto" then
+      if facts.shiny or Hunt.choosy() and run.uncommon and detail ~= "caught" and detail ~= "low_hp" then
+        return handBack((facts.shiny and "a shiny " or "a rare ") .. facts.name)
+      end
+      if Hunt.choosy() and EMPTY[detail] then Hunt.last(WHY[detail]) end
+      if Hunt.choosy() and detail ~= "low_hp" and (run.fled or 0) < MOST_FLED and Game.canRun(st) then
+        run.fled = (run.fled or 0) + 1
+        run.action, run.step, run.since, badge = { kind = "run" }, "pause", tick, "HUNT: not a rare one, run"
+        return
+      end
+    end
     if verdict == "leave" then
       badge = WHY[detail] and ("CATCH: " .. WHY[detail]) or nil
       if option("mode") == "auto" and not run.special and facts.ghost and Game.canRun(st) then
@@ -479,6 +509,7 @@ return function(mod)
         or opts.firstBattle or opts.firstBattleKind or opts.battleTower or opts.eReader or opts.trainerTower
         or opts.frontier or opts.pyramid or opts.pike or opts.legendary or opts.wildScripted or opts.roamer or opts.oneTime then return end
     if not opts.wild and Sim.seriousClass(foe.trainerClass, Game.version(session())) then return end
+    if opts.wild and Hunt.choosy() then return end
     if opts.wild and Game.willCatch(session(), foe, options(), extra()) then return end
     return Train.weakest(session().party, option("gap"))
   end
@@ -491,8 +522,10 @@ return function(mod)
     if not st then
       run, badge = nil, nil
       if mode == "auto" and session() then Hands.field(tap, option("battle") ~= "off", mod.input) end
+      if session() then Hunt.field() end
       return
     end
+    Hunt.battle()
     if not run or run.st ~= st then run, badge = { st = st, balls = 0, prepared = 0, failed = {} }, nil
       local train = option("train")
       if Game.plain(st) and (train == "all" or train == "wild" and st.wild) and not Sim.serious(st, Game.version(session())) then
@@ -528,6 +561,14 @@ return function(mod)
     game, run, badge, leading = event.game, nil, nil, nil
     choose(require("src.core.GameVersion").generation())
     if Game.use then Game.use(game) Hands.use(game) end
+    Hunt.use(game, require("src.core.GameVersion").generation(), Game, Sim)
+  end)
+  mod.hooks:wrap("input.key", function(next, g, event, ...)
+    if game and event.phase == "pressed" and event.key == "g" then
+      local ok, mine = pcall(Hunt.toggle)
+      if not ok then mod.log:error("%s", tostring(mine)) elseif mine then return end
+    end
+    return next(g, event, ...)
   end)
   mod.events:on("world.trainer_engaged", function() if Hands and Hands.engaged then Hands.engaged() end end)
   mod.hooks:wrap("catch.nickname", function(next, ...)
@@ -539,7 +580,7 @@ return function(mod)
     if run and run.step == "throw" and (Game.numbered or (event.ballId or event.ball) == run.ball.id) then run.thrown = true end
   end)
   mod.events:on("pokemon.caught", function(event)
-    if run then run.caught = true end
+    if run then run.caught = true Hunt.caught(run.name or "one", run.uncommon and (Hunt.choosy() or run.shiny)) end
     -- Before the National Dex, FireRed marks nothing above 151.
     local id = tonumber(event.speciesId)
     if id and id > 151 then
@@ -564,6 +605,7 @@ return function(mod)
 
   mod.hooks:wrap("render.hud", function(next, g, view)
     next(g, view)
+    local badge = badge or Hunt.badge()
     if not badge then return end
     local G = love.graphics
     local r, gr, b, a = G.getColor()
@@ -578,7 +620,7 @@ return function(mod)
   end)
 
   mod.exports.status = function()
-    return { badge = badge, step = run and run.step, balls = run and run.balls,
+    return { badge = badge or Hunt.badge(), hunt = Hunt.active(), step = run and run.step, balls = run and run.balls,
       prepared = run and run.prepared, manual = run and run.manual }
   end
 end

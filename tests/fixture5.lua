@@ -112,6 +112,8 @@ function Text:get(bank, id)
   return F.words[bank .. "/" .. id] or bank .. "/" .. id
 end
 
+local seen, Scene = pcall(require, "src.core.game5.battle.MoveScene")
+if seen then Scene.open = function() end end       -- the pictures of a move are not in the made-up data
 local Battle = require("src.core.game5.Battle")
 F.Battle = Battle
 local maker = Battle.new(cart)
