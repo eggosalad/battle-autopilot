@@ -90,10 +90,10 @@ for i, foe in ipairs(foes()) do
 end
 T.eq(down[1] or down[2] or false, false, "trainer: nobody fainted")
 play({ m(4, 5, { 33 }, WEAK), m(150, 40, { 98, 89 }, STRONG) }, foes(), { class = ({ emerald = 32, ruby = 25, sapphire = 25 })[os.getenv("GAME")] or 84 })
-T.eq(said("TRAIN:"), false, "a gym leader is not training")
+T.eq(said("TRAIN: switch"), false, "a gym leader is not training")
 T.eq(F.st.result, "win", "a gym leader is played to win")
 play({ m(4, 5, { 33 }, WEAK), m(150, 40, { 98, 89 }, STRONG) }, foes(), { options = { train = "wild" } })
-T.eq(said("TRAIN:"), false, "WILD ONLY leaves trainers to the battle computer")
+T.eq(said("TRAIN: switch"), false, "WILD ONLY leaves trainers to the battle computer")
 
 -- the numbers behind "played to win" against the game's own list of trainer classes
 local Sim = assert(loadfile(os.getenv("MOD_DIR") .. "/sim.lua"))()

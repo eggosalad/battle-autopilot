@@ -10,4 +10,4 @@ case "${GAME:-firered}" in
   black|white) list="sim5 play5 catch5 more5" ;;
   *) list="throw prepare play train" ;;
 esac
-for t in $list heal loop living; do luajit "$here/${t}_test.lua" || exit 1; done
+for t in $list heal loop weak living; do luajit "$here/${t}_test.lua" || exit 1; done

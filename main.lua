@@ -143,6 +143,7 @@ return function(mod)
         and (items == "trainers" or items == "big" and Sim.serious(st, Game.version(session()))) then
       opts.items = Game.healers(st, session())
     end
+    opts.big = not st.wild and Sim.serious(st, Game.version(session()))
     opts.kind, opts.clock, opts.seed, opts.avoid = kind, love.timer.getTime, tick, run.trainee
     run.search = Sim.quiet(Computer.new, run.st, opts)
     run.step, run.since, run.action = "search", tick, nil
@@ -497,7 +498,12 @@ return function(mod)
       if Game.plain(st) and (train == "all" or train == "wild" and st.wild) and not Sim.serious(st, Game.version(session())) then
         local why
         run.trainee, why = Train.trainee(st.playerParty, option("gap"), st.lead)
+        if mode == "auto" and not run.trainee and not st.wild then run.untrained = "no, " .. (Train.whyNot(st.playerParty, option("gap")) or "it is not the weakest that started") end
         if mode ~= "auto" then run.untrained = why == "fainted" and "the first Pokemon has fainted" or why and "put a weaker Pokemon first" or nil end
+      end
+      if Game.plain(st) and train ~= "off" and not st.wild and mode == "auto" then
+        if train == "wild" then run.untrained = "off, SWITCH TRAINING is set to WILD ONLY"
+        elseif Sim.serious(st, Game.version(session())) then run.untrained = "no, big battles are played to win" end
       end
       Hands.begun()
       if mode == "auto" and Game.plain(st) then run.step = "result" end

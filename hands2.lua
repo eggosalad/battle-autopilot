@@ -106,7 +106,8 @@ function Hands.battle(tap, learn, input)
   end
   if phase == "ask-next-mon" then s.nextMonIndex = 1 return press("a") end
   if phase == "ask-nickname" then return press(waiting and "a" or "b") end
-  if waiting and phase ~= "menu" and phase ~= "moves" then press("a") end
+  -- Not at the free switch: the party screen opens at once and would get the A.
+  if waiting and phase ~= "menu" and phase ~= "moves" and phase ~= "ask-shift" then press("a") end
   return false
 end
 

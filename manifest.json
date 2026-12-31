@@ -1,7 +1,8 @@
 {
   "id": "battle_autopilot",
   "name": "Battle Autopilot",
-  "version": "0.11.2",
+  "version": "0.11.3",
+  "github": "eggosalad/battle-autopilot",
   "api": 3,
   "entry": "main.lua",
   "category": "GAMEPLAY",
@@ -30,6 +31,5 @@
   "permissions": [
     "engine_internals"
   ],
-  "description": "Early test build. Plays battles hands-off from encounter to overworld, catches for a living dex, and trains your weakest Pokemon by switching. Starts in Advise mode, which only shows what it would do.",
-  "github": "eggosalad/battle-autopilot"
+  "description": "Early test build. Plays battles hands-off from encounter to overworld, catches for a living dex, and trains your weakest Pokemon by switching. Starts in Advise mode, which only shows what it would do."
 }

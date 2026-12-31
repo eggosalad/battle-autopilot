@@ -245,6 +245,32 @@ function Computer:hurts(act)
   return ok and dealt > 0 and not Sim.avoided(self.st, self.st.player, self.st.enemy, move)
 end
 
+-- A Pokemon this many levels below the strongest healthy one is weak. Losing it
+-- hardly changes the chance of winning, so the search alone would let it faint.
+-- What sparing it may cost: little in a big battle, more in an ordinary one.
+local WEAK, WEAK_GAIN, RESCUE = 5, 0.05, 0.15
+local function level(mon) return tonumber(mon.level) or 1 end
+function Computer:weak(place)
+  local party, top = self.st.playerParty, 0
+  for _, mon in ipairs(party) do
+    if not (mon.isEgg or mon.egg) and (tonumber(mon.hp) or 0) > 0 then top = math.max(top, level(mon)) end
+  end
+  return party[place] ~= nil and level(party[place]) < top - WEAK
+end
+
+-- Whether the foe's hardest hit could take down the one that is out.
+function Computer:inDanger()
+  local ok, danger = pcall(function()
+    local st, worst = self.st, 0
+    local locked, acts = Sim.foeActs(st)
+    for _, act in ipairs(acts or { locked }) do
+      if act.move then worst = math.max(worst, (Sim.damage(st, st.enemy, st.player, act.move))) end
+    end
+    return worst * 1.2 >= st.player.mon.hp
+  end)
+  return ok and danger
+end
+
 -- The action tried most, and its estimated chance of winning.
 -- idle: turns spent on this foe without an attack.
 function Computer:answer(lastSwitched, idle)
@@ -266,6 +292,16 @@ function Computer:answer(lastSwitched, idle)
       if self:hurts(act) and (not attack or of(act).n > of(attack).n) then attack = act end
     end
     if attack and chance(best) - chance(attack) < (PATIENCE[idle + 1] or (best.kind == "move" and 1 or 0.25)) then best = attack end
+  end
+  -- A weak one comes in only for a clear gain, and does not stay to faint.
+  local out = self.st.player.partyIndex
+  local function brings(act) if act.kind == "switch" then return act.slot end return self.kind ~= "replace" and out or nil end
+  if best.kind ~= "item" and self:weak(brings(best) or 0) and (best.kind ~= "move" or self:inDanger()) then
+    local strong
+    for _, act in ipairs(self.acts) do
+      if act.kind ~= "item" and not self:weak(brings(act) or 0) and (not strong or chance(act) > chance(strong)) then strong = act end
+    end
+    if strong and chance(best) - chance(strong) < (self.opts.big and WEAK_GAIN or RESCUE) then best = strong end
   end
   -- An item is gone for good, so it has to be clearly better than going without.
   if best.kind == "item" then

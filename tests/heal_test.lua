@@ -73,7 +73,13 @@ local function play(o, items, options)
   end
   local n = F.frame(o.frames or 60000, function()
     local st = F.exports.status()
-    if st.badge and log[#log] ~= st.badge then log[#log + 1] = st.badge end
+    if st.badge and log[#log] ~= st.badge then
+      log[#log + 1] = st.badge
+      if os.getenv("SHOW") then
+        local hp = {} for i, mon in ipairs(o.party) do hp[i] = tostring(mon.hp) end
+        print("   " .. st.badge .. "   [" .. table.concat(hp, " ") .. "]")
+      end
+    end
     return st.manual or over()
   end)
   r.stuck, r.manual, r.log, r.frames = not over(), F.exports.status().manual, log, n
@@ -83,7 +89,7 @@ local function play(o, items, options)
   r.said = 0 for _, line in ipairs(log) do if line:find("FIGHT: use", 1, true) then r.said = r.said + 1 end end
   if r.stuck or os.getenv("SHOW") then
     print("---", r.result, "stuck", r.stuck, "step", F.exports.status().step, "used", r.used, "frames", n)
-    for _, line in ipairs(log) do print("   " .. line) end
+    if not os.getenv("SHOW") then for _, line in ipairs(log) do print("   " .. line) end end
   end
   return r
 end
