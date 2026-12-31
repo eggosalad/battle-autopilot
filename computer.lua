@@ -245,18 +245,39 @@ function Computer:hurts(act)
   return ok and dealt > 0 and not Sim.avoided(self.st, self.st.player, self.st.enemy, move)
 end
 
--- A Pokemon this many levels below the strongest healthy one is weak. Losing it
--- hardly changes the chance of winning, so the search alone would let it faint.
--- What sparing it may cost: little in a big battle, more in an ordinary one.
+-- A Pokemon well below the strongest healthy one is weak: a quarter of its level,
+-- five at most. Losing it hardly changes the chance of winning, so the search alone
+-- would let it faint. What sparing it may cost: little in a big battle, more in an
+-- ordinary one. So is one that can't hurt this foe, whatever its level.
 local WEAK, WEAK_GAIN, RESCUE = 5, 0.05, 0.15
+local MOST_HITS = 12
 local function level(mon) return tonumber(mon.level) or 1 end
-function Computer:weak(place)
-  local party, top = self.st.playerParty, 0
+function Computer.tooWeak(party, place)
+  local top = 0
   for _, mon in ipairs(party) do
     if not (mon.isEgg or mon.egg) and (tonumber(mon.hp) or 0) > 0 then top = math.max(top, level(mon)) end
   end
-  return party[place] ~= nil and level(party[place]) < top - WEAK
+  return party[place] ~= nil and level(party[place]) < top - math.min(WEAK, math.floor(top / 4))
 end
+-- Attacks this one needs for the foe that is out; huge when it has none that hurts.
+function Computer.hits(st, place)
+  local ok, hits = pcall(function()
+    local user = place == st.player.partyIndex and st.player or Sim.fresh(st, place)
+    local dealt = bestDamage(st, user, st.enemy)
+    return dealt > 0 and math.ceil(st.enemy.mon.hp / dealt) or math.huge
+  end)
+  return ok and hits or 1
+end
+function Computer:helpless(place)
+  if not self.st.playerParty[place] then return false end
+  self.met = self.met or self.st
+  if self.opts.foeNext and self.met == self.st then
+    self.met = Sim.copy(self.st)
+    Sim.sendIn(self.met, "enemy", self.opts.foeNext)
+  end
+  return Computer.hits(self.met, place) > MOST_HITS
+end
+function Computer:weak(place) return Computer.tooWeak(self.st.playerParty, place) or self:helpless(place) end
 
 -- Whether the foe's hardest hit could take down the one that is out.
 function Computer:inDanger()
@@ -296,7 +317,7 @@ function Computer:answer(lastSwitched, idle)
   -- A weak one comes in only for a clear gain, and does not stay to faint.
   local out = self.st.player.partyIndex
   local function brings(act) if act.kind == "switch" then return act.slot end return self.kind ~= "replace" and out or nil end
-  if best.kind ~= "item" and self:weak(brings(best) or 0) and (best.kind ~= "move" or self:inDanger()) then
+  if best.kind ~= "item" and self:weak(brings(best) or 0) and (best.kind ~= "move" or self:inDanger() or self:helpless(out)) then
     local strong
     for _, act in ipairs(self.acts) do
       if act.kind ~= "item" and not self:weak(brings(act) or 0) and (not strong or chance(act) > chance(strong)) then strong = act end

@@ -51,6 +51,8 @@ return function(game)
       for _, mon in ipairs(session.party) do mon.hp = math.max(1, math.floor(mon.maxHp * math.random(3, 8) / 10)) mon.status, mon.sleep = nil, nil if math.random(4) == 1 then mon.status = ({ "PSN", "PAR" })[math.random(2)] end end
     end
     if os.getenv("HEAL") then team() for _, mon in ipairs(session.party) do mon.hp = mon.maxHp end end
+    -- HPS=1:20,2:15 : the share of its HP a party member has left, in percent
+    for i, share in (os.getenv("HPS") or ""):gmatch("(%d+):(%d+)") do local mon = session.party[tonumber(i)] if mon then mon.hp = math.max(1, math.floor(mon.maxHp * tonumber(share) / 100)) end end
     local kind = os.getenv("KIND") or (n % 3 == 0 and "trainer" or "wild")
     local before, order = {}, {}
     for i, mon in ipairs(session.party) do before[mon] = { mon.level, moves(mon), P.speciesOf(mon) } order[i] = mon end

@@ -62,6 +62,33 @@ for _, train in ipairs({ "off", "all" }) do
   T.eq(ended, M, "close battles end, training " .. train)
   T.check(gone <= math.max(1, M * 0.1), "weak ones seldom faint while a strong one stands, training " .. train .. ": " .. gone)
 end
+-- A young team against a wild one that hardly hurts: the trainee leaves for the strong
+-- one, not for a hurt one with nothing but a stat move, only a little below it.
+local bad, stuck2 = 0, 0
+local WALL = ({ "GENGAR", os.getenv("WALL") or "GOLEM", 150, "GENGAR", "GIGALITH" })[G]      -- takes little from Tackle
+local SHOWN = G == 3 and require("src.core.game3.pokemon").name(150) or WALL
+if G == 3 then require("src.core.game3.pokemon")._moveNames[45] = "GROWL" end
+local CALM = ({ "GROWL", "GROWL", 45, "GROWL", "GROWL" })[G]
+for n = 1, N do
+  local useless = one(false, 5, 0.5, nil, { CALM }, WALL)
+  local start = one(false, 4, nil, nil, nil, SMALL)
+  local party = { start, useless, one(false, 10, 0.42) }
+  if G == 3 then
+    local rom = require("src.core.game3.battle.moves")._rom
+    rom[45] = rom[45] or { power = 0, type = 0, accuracy = 100, effect = 18, pp = 40, secondaryChance = 0, target = 0, priority = 0, flags = 0 }
+    for k, v in pairs({ hp = 16, maxHp = 16, attack = 8, defense = 8, speed = 8 }) do start[k] = v end
+    for k, v in pairs({ hp = 6, maxHp = 19, attack = 8, defense = 90, speed = 9 }) do useless[k] = v end
+    useless.moves, useless.pp = { 45 }, { 40 }
+    for k, v in pairs({ hp = 13, maxHp = 30 }) do party[3][k] = v end
+  end
+  local foe = one(true, 5 + n % 4, nil, nil, nil, SMALL)
+  if G == 3 then for k, v in pairs({ hp = 20, maxHp = 20, attack = 9, defense = 9, speed = 14 }) do foe[k] = v end end
+  local r = play({ party = party, foes = { foe }, wild = n % 2 == 0, frames = 60000 }, {}, { train = "all", items = "off" })
+  if r.stuck or r.manual then stuck2 = stuck2 + 1 end
+  if said(r, "switch to " .. SHOWN) > 0 and mine()[3].hp > 0 then bad = bad + 1 end
+end
+print(("young team: %d battles, stuck %d, the useless one was used %d"):format(N, stuck2, bad))
+T.eq(stuck2, 0, "young team: every battle ends") T.eq(bad, 0, "young team: nobody leaves for one that can't fight")
 T.eq(count.wild.why, N, "WILD ONLY says on screen why nobody is trained")
 if G ~= 3 then T.eq(count.all.first, N, "WILD + TRAINERS: it starts every battle") end     -- FireRed: see tests/real
 T.finish()

@@ -11,7 +11,7 @@ local KEEP_COVER = 0.05   -- the same when it only covers the trainee's way out
 local KEEP_ENTRY = 0.50   -- HP a trainee needs to be sent in later in a battle
 local PAID = 0.90         -- share of tries in which the foe really goes down
 local OUT_COLD = { SLP = true, FRZ = true, sleep = true, freeze = true, [2] = true, [3] = true }
-local WEAK = 5            -- levels below the strongest: another weak one is no way out
+local COVER_SHARE, COVER_HITS = 0.25, 12    -- HP it needs for that, and attacks it may take for the foe
 local ALONE_TURNS, FINISH_TURNS = 4, 8
 local function healthy(mon) return mon and not (mon.isEgg or mon.egg) and (tonumber(mon.hp) or 0) > 0 end
 local function share(mon) return (tonumber(mon.hp) or 0) / math.max(1, Sim.maxHp(mon)) end
@@ -123,18 +123,20 @@ local function decide(self)
   end
   -- 2. The trainee leaves for the finisher that loses least.
   if not Sim.canSwitch(st) then return nil end
-  local top = 0
-  for _, mon in ipairs(st.playerParty) do if healthy(mon) then top = math.max(top, level(mon)) end end
+  -- The one that takes the hit goes on with the fight, so it must be able to.
+  local function noCover(slot)
+    return Computer.tooWeak(st.playerParty, slot) or share(st.playerParty[slot]) < COVER_SHARE or Computer.hits(st, slot) > COVER_HITS
+  end
   local function finisher(keep, turns, cover)
     local best, cost
     for _, slot in ipairs(Sim.slots(st, "player")) do
       local mon = st.playerParty[slot]
       if level(mon) > level(st.playerParty[trainee]) and not OUT_COLD[mon.status or ""]
-          and share(mon) >= keep and not (cover and level(mon) < top - WEAK) and (cover or Sim.worstEntry(st, slot) < mon.hp) then
+          and share(mon) >= keep and not (cover and noCover(slot)) and (cover or Sim.worstEntry(st, slot) < mon.hp) then
         local result = judge(self, slot, turns, keep, cover)
         if result then
           -- Near ties go to the quicker, then to the lower level.
-          local price = result.lost + 0.02 * result.turns + 0.0005 * level(mon)
+          local price = result.lost + 0.02 * result.turns + 0.0005 * level(mon) + (cover and 0.05 * Computer.hits(st, slot) or 0)
           if not cost or price < cost then best, cost = slot, price end
         end
       end

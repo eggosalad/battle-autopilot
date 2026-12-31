@@ -138,8 +138,10 @@ times before it is used.
 - After three such battles in a row it just plays to win until your team has been healed.
 - Trainer battles need WILD + TRAINERS. If nobody is trained in one, the line on screen
   says why: the setting, a big battle, weak ones under half HP, or nobody weak enough.
-- A Pokemon more than 5 levels below your strongest is brought in only for a clear gain,
-  and is taken out again before a hit that could take it down, while a strong one is left.
+- A Pokemon far below your strongest (5 levels, less in a young team), or one that can't
+  hurt the foe, is brought in only for a clear gain, and is taken out again before a hit
+  that could take it down, while a strong one is left.
+- Whoever covers the trainee has at least a quarter of its HP and an attack that works.
 - Against trainers it uses the free switch after each knockout, so the trainee is
   paid for every foe. This needs the SHIFT battle style.
 - Gym leaders, rivals, the leaders of the villain teams, the Battle Frontier's bosses
