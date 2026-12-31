@@ -158,6 +158,7 @@ local function have(save, species, opts)
   end
   return (save.caught or {})[tostring(species)] and true or false
 end
+Gen5.have = have
 
 local function storageFull(save) return not engine("Battle").captureRoom({ p = save }) end
 

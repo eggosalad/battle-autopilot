@@ -119,6 +119,7 @@ local function have(session, species, opts, extra)
   end
   return engine("dex").isCaught(session.dex, species) or extra[tostring(species)] == true
 end
+Gen3.have = have
 
 -- extra: species the mod caught that the Pokedex refuses to mark.
 function Gen3.facts(st, session, opts, extra, thrown)

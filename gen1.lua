@@ -98,6 +98,7 @@ local function have(save, species, opts)
   end
   return (save.pokedex and save.pokedex.owned[species]) == true
 end
+Gen1.have = have
 
 local function shiny(mon) return mon.dvs ~= nil and engine("pokemon.Stats").isShiny(mon.dvs) == true end
 local function storageFull(save) return engine("inventory.ItemEffects").ballBoxFull(save, { kind = "wild" }) == true end

@@ -99,6 +99,7 @@ local function have(save, species, opts)
   end
   return ((save.pokedex or {}).caught or {})[species] == true
 end
+Gen2.have = have
 
 -- A catch goes to the party, or to the box in use: another box does not help.
 local function storageFull(save)

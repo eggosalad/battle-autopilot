@@ -17,6 +17,7 @@ local function world(rows, x, y, o)
   local W = { x = x, y = y, held = {}, taps = {}, casts = 0, options = { mode = "auto", battle = "all", train = "off", hunt = "levels",
     hunt_start = "key", hunt_rod = "best", hunt_level = 0, hunt_hp = 40 } }
   for k, v in pairs(o.options or {}) do W.options[k] = v end
+  W.have = {}
   local party = o.party or { { level = 20, hp = 50, maxHp = 50, name = "ONE", moves = { { id = 1, pp = 20 } }, pp = { [1] = 20 } },
     { level = 10, hp = 30, maxHp = 30, name = "TWO", moves = { { id = 1, pp = 20 } }, pp = { [1] = 20 } } }
   W.party = party
@@ -30,20 +31,28 @@ local function world(rows, x, y, o)
     -- The numbers of the cartridge: tall grass, floor, wall, water.
     cellCollision = function(_, cx, cy) return ({ g = 0x18, ["."] = 0, ["#"] = 0x07, ["~"] = 0x29, ["+"] = 0x71 })[at(cx, cy)] end }
   local moves = { [1] = { power = 40 } }
-  local record = { name = function(_, _, n) return n end }
+  local record = { name = function(_, _, n) return ({ "COMMON", "RARE", "FISH", "BIG" })[n] or n end }
   if GEN == 1 then
     p.surfing = o.surf
     g.overworld = { map = map, player = p, scriptMoves = {}, rollsIndoorEncounters = function() return o.cave == true end }
-    g.save, g.data = { onBike = false }, { moves = moves, field = {}, encounters = { MAP = { grass = {}, water = {} } } }
+    g.save, g.data = { onBike = false }, { moves = moves, field = { superRod = { MAP = { { species = "FISH" }, { species = "BIG" } } } }, encounters = { MAP = { grass = {}, water = {} } } }
     W.top = g.overworld
   elseif GEN == 2 then
     local F = require("src.world.gen2.FieldMoves")
     g.world = { map = map, player = p, playerState = o.surf and F.PLAYER_SURF or F.PLAYER_NORMAL, busy = function() return W.busy or false end }
-    g.data = { moves = moves } W.top = g.world
+    g.data, g.save = { moves = moves }, {} W.top = g.world
+    g.world.maps, g.world.tod = { MAP = { fishGroup = "SHORE" } }, "NITE"
+    g.world.encounters = { fishGroups = { SHORE = { super = { { species = "FISH", chance = 200 }, { chance = 256, timeGroup = 1 } } } },
+      timeFishGroups = { { day = { species = "SUNNY" }, nite = { species = "BIG" } } } }
   elseif GEN == 4 then
     package.loaded["src.world.game4.Records"] = record
     package.loaded["src.core.game4.battle.Roster"] = { mon = function(_, r) return { moves = { { key = 1, power = 40 } }, pp = r.pp } end }
     p.map, p.x, p.z, p.travel = 5, x, y, o.surf and "surf" or nil
+    p.flags = {}
+    package.loaded["src.core.game4.Maps"] = { [5] = { land = 1 } }
+    package.loaded["src.core.game4.field.Swarm"] = { table = function(_, _, _, list) return list end }
+    local Wild = require("src.core.game4.battle.Wild")
+    Wild.table = function() return { u8 = function() return 5 end, u16 = function(at) return at == 0xC0 and 3 or at == 0xA8 + 2 and 4 or 3 end } end
     g.player, g.adopted, g.roaming = p, {}, function() return not W.busy end
     g.world = { cell = function(_, m) return { map = m } end, warps = function() return {} end,
       tile = function(_, _, cx, cz) return ({ g = 2, ["."] = 0, ["#"] = 0x8000, ["~"] = 16, ["+"] = 105 })[at(cx, cz)] end }
@@ -51,8 +60,9 @@ local function world(rows, x, y, o)
     package.loaded["src.world.game5.Records"] = record
     p.map, p.x, p.y, p.services = "zone:1", x, y, o.surf and { surf = "zone:1" } or {}
     g.player, g.adopted, g.mode, g.background = p, {}, "field", "field"
-    g.battle = { data = { move = function(_, id) return moves[id] end } }
-    g.field = { surface = function(_, _, cx, cy) local f = ({ g = 4, ["."] = 0, ["#"] = 1, ["~"] = 6, ["+"] = 0 })[at(cx, cy)] return 4, f end }
+    g.battle = { data = { move = function(_, id) return moves[id] end, wildSpecies = function(_, _, method)
+      W.terrain = method == 4 and "water" or "grass" return 10, method == 6 and { [3] = 96, [4] = 4 } or { 95, 5 } end } }
+    g.field = { zone = function() return { encounter = 7 } end, encounterMethod = function() return o.surf and 4 or 1 end, surface = function(_, _, cx, cy) local f = ({ g = 4, ["."] = 0, ["#"] = 1, ["~"] = 6, ["+"] = 0 })[at(cx, cy)] return 4, f end }
   end
   local mod = { log = { info = function() end }, input = {}, world = {} }
   local n = 0
@@ -60,12 +70,13 @@ local function world(rows, x, y, o)
   function mod.input:release(token) W.held[token[1]], g.input.sources[token[1]] = nil, nil end
   function mod.input:tap(_, button) W.taps[#W.taps + 1] = button if W.tapped then W.tapped(button) end end
   function mod.world:current() return { mapId = "MAP" } end
-  function mod.world:effectiveEncounters(_, terrain) W.terrain = terrain return { dist = { COMMON = 95, RARE = 5 } } end
+  function mod.world:effectiveEncounters(_, terrain) W.terrain = terrain if W.nolist then return { dist = {} } end return { dist = { COMMON = 95, RARE = 5 } } end
   function mod.world:availableFieldActions() return o.actions or {} end
   function mod.world:useFieldAction(id, opts) W.used = opts and opts.rod or id W.casts = W.casts + 1 if W.onUse then W.onUse(id) end return true end
   local Hunt = assert(loadfile(os.getenv("MOD_DIR") .. "/hunt.lua"))(mod, function(key) return W.options[key] end)
-  Hunt.use(g, GEN, { session = function() return { party = party } end, nameOf = function(m) return m.name end },
-    { maxHp = function(m) return m.maxHp end })
+  Hunt.use(g, GEN, { session = function() return { party = party } end, nameOf = function(m) return m.name end,
+    have = function(_, species, opts) W.asked = opts return W.have[({ "COMMON", "RARE", "FISH", "BIG" })[species] or species] == true end },
+    { maxHp = function(m) return m.maxHp end }, function() return "opts", {} end)
   W.g, W.p, W.Hunt, W.seen, W.b, W.steps = g, p, Hunt, {}, 0, 0
   -- One frame: the player finishes a step of eight frames, or starts one.
   function W.frame()
@@ -133,6 +144,19 @@ T.eq(w.Hunt.choosy(), true, "RARE ONLY is choosy") T.eq(w.Hunt.rare({ species = 
 T.eq(w.terrain, "grass", "by the list for grass") w.Hunt.caught("RARE", true) w.run(3)
 T.eq(w.Hunt.badge():find("found RARE", 1, true) ~= nil, true, "it stops after a rare catch")
 
+-- until everything here is caught
+local all = { hunt_complete = true, catch = "living" }
+w = world(PATCH, 2, 1, { options = all }) w.Hunt.toggle() w.run(30)
+T.eq(w.Hunt.badge():find("Still needed: COMMON, RARE. G", 1, true) ~= nil, true, "it says what is left, common ones first")
+T.eq(w.asked, "opts", "by the rules of CATCH")
+w.have.COMMON = true w.Hunt.battle() w.run(30) T.eq(w.Hunt.active(), true, "one left: it goes on") T.eq(w.Hunt.badge():find("Still needed: RARE. G", 1, true) ~= nil, true, "for that one")
+w.have.RARE = true w.Hunt.battle() w.run(3) T.eq(w.Hunt.badge():find("you have everything that lives here", 1, true) ~= nil, true, "and stops when all are caught")
+w.Hunt.toggle() T.eq(w.Hunt.active(), false, "it does not start again there") T.eq(w.Hunt.badge():find("HUNT: you have everything", 1, true) ~= nil, true, "and says so")
+w.options.hunt_complete = false w.Hunt.toggle() T.eq(w.Hunt.active(), true, "but does with the setting off")
+w = world(PATCH, 2, 1, { options = { hunt_complete = true, catch = "off" } }) w.have = { COMMON = true, RARE = true } w.Hunt.toggle() T.eq(w.Hunt.active(), true, "nor does it count with CATCH off")
+w = world(PATCH, 2, 1, { options = all }) T.eq(w.Hunt.collecting(), false, "collecting only while it runs") w.Hunt.toggle() T.eq(w.Hunt.collecting(), true, "and with the setting on")
+if GEN ~= 5 then w = world(PATCH, 2, 1, { options = all }) w.nolist = true w.Hunt.toggle() w.run(30) T.eq(w.Hunt.active(), true, "without a list it never counts as complete") end
+
 -- caves and water
 if GEN <= 2 then
   w = world({ "#####", "#...#", "#..+#", "#####" }, 1, 1, { cave = true }) w.Hunt.toggle() w.run(600)
@@ -159,6 +183,10 @@ w = world(PATCH, 1, 3, { actions = rods }) w.Hunt.toggle() w.run(200)
 T.eq(w.used, "SUPER_ROD", "it casts the best rod") T.eq(w.casts > 5, true, "again and again") T.eq(w.steps, 0, "standing still")
 w = world(PATCH, 1, 3, { actions = rods, options = { hunt_rod = "OLD_ROD" } }) w.Hunt.toggle() w.run(60) T.eq(w.used, "OLD_ROD", "or the one chosen")
 w = world(PATCH, 1, 3, { actions = rods }) w.Hunt.toggle() w.run(1500) T.eq(w.Hunt.badge():find("took the bait", 1, true) ~= nil, true, "and gives up in empty water")
+w = world(PATCH, 1, 3, { actions = rods, options = all }) w.Hunt.toggle() w.run(100)
+T.eq(w.Hunt.badge():find("FISH", 1, true) ~= nil and w.Hunt.badge():find("BIG", 1, true) ~= nil, true, "it knows what the rod brings") T.eq(w.Hunt.badge():find("COMMON", 1, true), nil, "and only that")
+if GEN == 5 then T.eq(w.Hunt.rare({ species = 4 }), true, "and which of it is rare") T.eq(w.Hunt.rare({ species = 3 }), false, "and which is not") end
+w.have = { FISH = true, BIG = true } w.Hunt.battle() w.run(30) T.eq(w.Hunt.badge():find("everything this rod finds", 1, true) ~= nil, true, "and stops when all of it is caught")
 if GEN >= 4 then       -- A only counts while something bites
   w = world(PATCH, 1, 3, { actions = rods })
   w.onUse = function() if GEN == 4 then w.busy = true w.g.fishing = { anim = "cast" } else w.g.mode, w.g.fishing = "fishing", {} end end

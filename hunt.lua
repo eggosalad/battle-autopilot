@@ -25,6 +25,10 @@ local function module(name) return require("src." .. name) end
 -- a battle, moving that way? rods, cast: only where the game's own list of
 -- field actions has no rods. bite: with a line out, does A help now?
 -- attacks: PP left in attacks. key: the species as the encounter list names it.
+-- most: the highest species number, where the list has names instead. lives: who
+-- lives here now, as species -> weight. With a rod: what that rod brings.
+-- Without a rod it is only there where the game's own list is not enough.
+-- when: what else decides who is around.
 local Worlds = {}
 local ROD = { "OLD_ROD", "GOOD_ROD", "SUPER_ROD" }
 
@@ -59,6 +63,14 @@ Worlds[1] = { key = plainKey, attacks = listed, bicycle = true,
       and not map:isWaterCell(x, y) and not map:warpAtCell(x, y) or false
   end,
   surfing = function(game) return game.overworld.player.surfing and true or false end,
+  lives = function(game, map, rod)
+    if not rod then return nil end
+    local def, out = (module("world.FieldDefaults").field(game.data, "fishing") or {})[rod.id] or {}, {}
+    for _, one in ipairs(def.pool or def.perMap and (game.data.field[def.perMap] or {})[map] or { def.always }) do
+      out[one.species] = (out[one.species] or 0) + 1
+    end
+    return out
+  end,
   biking = function(game) return game.save.onBike == true end,
 }
 
@@ -83,10 +95,27 @@ Worlds[2] = { key = plainKey, attacks = listed, bicycle = true,
       and Moves.encounterTable(ground) == (surfing and "water" or "grass") or false
   end,
   surfing = function(game) return module("world.gen2.FieldMoves").isSurfing(game.world.playerState) == true end,
+  when = " at this time of day",
+  lives = function(game, map, rod)
+    if not rod then return nil end
+    local Encounter, world, out, before = module("battle.gen2.Encounter"), game.world, {}, 0
+    local list = world.encounters
+    local group = ((world.maps or {})[map] or {}).fishGroup
+    if not (list and group) then return nil end
+    group = (list.fishGroups or {})[Encounter.fishGroupFor(list, group, module("core.gen2.Roamers").Swarm.fishing(game.save))]
+    local time = (world.tod == "NITE" or world.tod == "DARK") and "nite" or "day"
+    for _, row in ipairs(group and group[({ OLD_ROD = "old", GOOD_ROD = "good", SUPER_ROD = "super" })[rod.id]] or {}) do
+      local one = row[time] or row.timeGroup and ((list.timeFishGroups or {})[row.timeGroup] or {})[time] or row
+      if type(one.species) == "string" and one.species ~= "NO_ITEM" then out[one.species] = (out[one.species] or 0) + (row.chance or 0) - before end
+      before = row.chance or before
+    end
+    return out
+  end,
   biking = function(game) return module("world.gen2.FieldMoves").isBiking(game.world.playerState) == true end,
 }
 
-Worlds[3] = {
+local BITES = { [262] = { 70, 30 }, [263] = { [3] = 60, [4] = 20, [5] = 20 }, [264] = { [6] = 40, [7] = 40, [8] = 15, [9] = 4, [10] = 1 } }
+Worlds[3] = { most = 411,
   key = function(_, species) return module("mods.Gen3Compat").speciesName(species) end,
   attacks = function(_, mon)
     local left = 0
@@ -121,6 +150,21 @@ Worlds[3] = {
       and Encounters.terrainAt(x, y) == "land" or false
   end,
   surfing = function() return module("core.game3.player").surfing == true end,
+  lives = function(_, map, rod)
+    if not rod then return nil end
+    local Encounters, out = module("core.game3.encounters"), {}
+    Encounters.ensureLoaded()
+    local here = Encounters._tables[map] or Encounters._tables[tostring(map)]
+    local area = here and here.fishing
+    local slots = area and (area.slots or area.mons or area) or {}
+    if #slots == 0 then return nil end
+    for at, weight in pairs(BITES[rod.number]) do
+      local one = slots[math.min(at, #slots)]
+      local species = type(one) == "table" and (one.species or one[1])
+      if species then out[species] = (out[species] or 0) + weight end
+    end
+    return out
+  end,
   rods = function(game)
     local own = {}
     if not module("core.game3.item_use").canFish() then return own end
@@ -132,6 +176,18 @@ Worlds[3] = {
 }
 
 Worlds[4] = { span = 1,       -- turning round makes battles likelier there
+  most = 493, when = " at this time of day",
+  lives = function(game, map, rod)
+    if module("core.game4.safari.Zone").active(game.player) then return {} end      -- it depends on the blocks put there
+    local land = (module("core.game4.Maps")[map] or {}).land
+    if not (rod and land) then return nil end
+    local Wild, out = module("core.game4.battle.Wild"), {}
+    local list = module("core.game4.field.Swarm").table(game.cart, game.player, map, Wild.table(game.cart, land))
+    for _, one in ipairs(Wild.pool(list, os.date("*t").hour, ({ OLD_ROD = 1, GOOD_ROD = 2, SUPER_ROD = 3 })[rod.id])) do
+      if one.species > 0 then out[one.species] = (out[one.species] or 0) + one.chance end
+    end
+    return out
+  end,
   key = function(game, species) return module("world.game4.Records").name(game, "species", species) end,
   attacks = function(game, record)
     local mon, left = module("core.game4.battle.Roster").mon(game.cart, record), 0
@@ -158,7 +214,15 @@ Worlds[4] = { span = 1,       -- turning round makes battles likelier there
   biking = function(game) return game.player.travel == "bike" end,
 }
 
-Worlds[5] = {
+Worlds[5] = { most = 649, when = " in this season",
+  -- Dark grass has a list of its own.
+  lives = function(game, map, rod)
+    local area = (game.field:zone(map) or {}).encounter
+    local method = rod and 6 or game.field:encounterMethod(game.player)
+    if not (area and method) then return nil end
+    local _, out = game.battle.data:wildSpecies(area, method, game.player.season)
+    return out
+  end,
   key = function(game, species) return module("world.game5.Records").name(game, "species", species) end,
   attacks = function(game, mon)
     local left = 0
@@ -185,7 +249,7 @@ Worlds[5] = {
   biking = function(game) return game.player.cycling and true or false end,
 }
 
-local game, World, Game, Sim
+local game, World, Game, Sim, catching
 local run            -- the run going on, or nil
 local note           -- why the last one ended, until a button is pressed
 local tick, still, stood = 0, 0, nil
@@ -210,13 +274,17 @@ local function touched()
   return false
 end
 
-function Hunt.use(live, generation, adapter, sim)
+-- wants: function() -> the options and the extra list Game.have asks for.
+function Hunt.use(live, generation, adapter, sim, wants)
   letGo()
-  game, World, Game, Sim, run, note, stood, still = live, Worlds[generation], adapter, sim, nil, nil, nil, 0
+  game, World, Game, Sim, catching, run, note, stood, still = live, Worlds[generation], adapter, sim, wants, nil, nil, nil, 0
 end
 function Hunt.active() return run ~= nil end
 -- Looking for rare ones: everything else is run from.
 function Hunt.choosy() return run ~= nil and option("hunt") == "rare" end
+
+-- Until everything that lives here is caught?
+function Hunt.collecting() return run ~= nil and option("hunt_complete") == true and option("catch") ~= "off" end
 
 function Hunt.stop(why)
   if not run then return end
@@ -230,8 +298,12 @@ end
 
 function Hunt.badge()
   if not run then return note end
-  return ("HUNT%s: %s, %d battle%s%s. G stops"):format(run.rod and " with the rod" or "", option("hunt") == "rare" and "rare ones only" or "levels and catches",
-    run.battles, run.battles == 1 and "" or "s", #run.caught > 0 and ", caught " .. table.concat(run.caught, ", ", math.max(1, #run.caught - 3)) or "")
+  local left = ""
+  if run.left and Hunt.collecting() then
+    left = ". Still needed: " .. table.concat(run.left, ", ", 1, math.min(3, #run.left)) .. (#run.left > 3 and " and " .. #run.left - 3 .. " more" or "")
+  end
+  return ("HUNT%s: %s, %d battle%s%s%s. G stops"):format(run.rod and " with the rod" or "", option("hunt") == "rare" and "rare ones only" or "levels and catches",
+    run.battles, run.battles == 1 and "" or "s", #run.caught > 0 and ", caught " .. table.concat(run.caught, ", ", math.max(1, #run.caught - 3)) or "", left)
 end
 
 local function party() return Game.session(game).party end
@@ -287,6 +359,51 @@ local function cast(one)
   return mod.world:useFieldAction("fish", { rod = one.id })
 end
 
+-- Who lives here now: name in the encounter list -> { weight, species }, and
+-- the sum of the weights. nil if there is no list.
+local names, namesOf
+local function lives()
+  local out, sum = {}, 0
+  local function add(key, weight, species)
+    if key and weight > 0 then
+      out[key] = { (out[key] or { 0 })[1] + weight, species }
+      sum = sum + weight
+    end
+  end
+  local own = World.lives and World.lives(game, run.map, run.rod)
+  if own then for species, weight in pairs(own) do add(World.key(game, species), weight, species) end
+  elseif not run.rod then
+    if World.most and namesOf ~= game then
+      names, namesOf = {}, game
+      for species = World.most, 1, -1 do
+        local ok, key = pcall(World.key, game, species)
+        if ok and key then names[key] = species end
+      end
+    end
+    local list = mod.world:effectiveEncounters((mod.world:current() or {}).mapId or run.map, run.terrain)
+    for key, weight in pairs(list and list.dist or {}) do
+      if World.most then add(key, weight, names[key]) else add(key, weight, key) end
+    end
+  end
+  if sum > 0 then return out, sum end
+end
+
+-- Looks up what is still to be caught here. Returns why to stop, or nil.
+local function complete()
+  run.left = nil
+  if not Hunt.collecting() then return end
+  local here = lives()
+  if not here then return end
+  local save, left = Game.session(game), {}
+  local opts, extra = catching()
+  for key, one in pairs(here) do
+    if not one[2] or not Game.have(save, one[2], opts, extra) then left[#left + 1] = key end
+  end
+  table.sort(left, function(a, b) return here[a][1] > here[b][1] or here[a][1] == here[b][1] and a < b end)
+  run.left = left
+  if #left == 0 then return "you have everything " .. (run.rod and "this rod finds here" or "that lives here") .. (World.when or "") end
+end
+
 local function refused(why) note = "HUNT: " .. why return false end
 function Hunt.start()
   if option("mode") ~= "auto" or option("battle") ~= "all" then
@@ -305,6 +422,8 @@ function Hunt.start()
   note = nil
   run = { map = map, x = x, y = y, since = tick, free = tick, steps = 0, battles = 0, caught = {}, avoid = {}, before = before, went = 0,
     rod = fishing, casts = 0, terrain = not fishing and (surfing and "water" or "grass") or nil }
+  why = complete()
+  if why then run = nil return refused(why) end
   -- No running in the older games: the Bicycle is twice as fast as walking.
   if World.bicycle and not fishing and not surfing and not World.biking(game) then
     for _, action in ipairs(mod.world:availableFieldActions() or {}) do
@@ -325,12 +444,10 @@ end
 -- facts: the wild Pokemon that was met. Its share of the encounters here.
 function Hunt.rare(facts)
   if facts.shiny or facts.oneTime or facts.roamer then return true end
-  if not run or not run.terrain then return false end      -- what a rod brings is not listed
-  local list = mod.world:effectiveEncounters((mod.world:current() or {}).mapId or run.map, run.terrain)
-  local dist, sum = list and list.dist or {}, 0
-  for _, weight in pairs(dist) do sum = sum + weight end
-  if sum <= 0 then return false end
-  return (dist[World.key(game, facts.species)] or 0) / sum <= RARE + 0.001
+  if not run then return false end
+  local here, sum = lives()
+  if not here then return false end
+  return (here[World.key(game, facts.species)] or { 0 })[1] / sum <= RARE + 0.001
 end
 
 function Hunt.caught(what, rare)
@@ -408,6 +525,8 @@ function Hunt.field()
     run.fighting, run.steps, run.casts, run.checked = nil, 0, 0, false
     if run.found then return Hunt.stop("found " .. run.found) end
     if run.ending then return Hunt.stop(run.ending) end
+    local why = complete()
+    if why then return Hunt.stop(why) end
   end
   if map ~= run.map then return Hunt.stop("you are somewhere else now") end
   if moved then

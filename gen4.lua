@@ -180,6 +180,7 @@ local function have(save, species, opts)
   end
   return (save.caught or {})[key(species)] and true or false
 end
+Gen4.have = have
 
 local function storageFull(save) return not engine("battle.Roster").hasSpace(save) end
 

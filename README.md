@@ -1,4 +1,4 @@
-# Battle Autopilot 0.12.0 (test build)
+# Battle Autopilot 0.13.0 (test build)
 
 Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald,
 HeartGold, SoulSilver, Black and White.
@@ -72,10 +72,16 @@ your Bicycle if you have one, and walks if not. FireRed needs the Running Shoes.
 
 - **HUNT WITH G KEY**: LEVELS + CATCHES fights everything and catches what CATCH asks for.
   RARE ONLY runs from Pokemon you don't need, still catches those you do, and stops
-  after catching a rare one: shiny, one-time, or 5% or less of the encounters there. The
-  5% rule does not work with a rod, because the game does not list what a rod brings.
+  after catching a rare one: shiny, one-time, or 5% or less of what lives there or of what the rod brings.
 - **HUNT STARTS WITH**: G KEY, or G OR STANDING STILL (three seconds, for a controller).
 - **HUNT: ROD**: BEST, GOOD ROD or OLD ROD.
+- **HUNT: STOP WHEN COMPLETE**: off. When on, it stops once you have everything CATCH wants
+  from the spot: all that lives in this grass, cave or water, or all that this rod brings here.
+  With LIVING DEX that includes the extras for evolutions. The line at the top left lists what
+  is still needed. RARE ONLY then goes on after a rare catch, until all is caught or a
+  shiny is. In Gold, Silver, Crystal, HeartGold and SoulSilver it goes by who is around at this
+  time of day, in Black and White by the season. Each rod counts by itself. Feebas spots, swarms in Ruby,
+  Sapphire and Emerald, and Johto's Safari Zone in HeartGold and SoulSilver are not counted.
 - **HUNT: STOP AT LEVEL**: 0 is no level. With SWITCH TRAINING it waits for everybody.
 - **HUNT: STOP UNDER HP %**: 40, of your strongest Pokemon or the whole team.
 

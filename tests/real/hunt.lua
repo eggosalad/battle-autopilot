@@ -14,7 +14,7 @@ return function(game)
   local place = os.getenv("PLACE") or "grass"
   local AROUND = { { "up", 0, -1 }, { "down", 0, 1 }, { "left", -1, 0 }, { "right", 1, 0 } }
   local o = { mode = "auto", battle = "all", good = 60, reserve = 0, train = os.getenv("TRAIN") or "off", catch = os.getenv("CATCH") or "living",
-    hunt = kind, hunt_level = tonumber(os.getenv("LEVEL") or 0), hunt_start = os.getenv("START") or "key" }
+    hunt = kind, hunt_complete = os.getenv("COMPLETE") ~= nil, hunt_level = tonumber(os.getenv("LEVEL") or 0), hunt_start = os.getenv("START") or "key" }
   game.mods.modOptions.battle_autopilot = o
   math.randomseed(tonumber(os.getenv("SEED") or 3))
   local top = tonumber(os.getenv("TOP") or 12)

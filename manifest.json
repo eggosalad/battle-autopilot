@@ -1,7 +1,7 @@
 {
   "id": "battle_autopilot",
   "name": "Battle Autopilot",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "github": "eggosalad/battle-autopilot",
   "api": 3,
   "entry": "main.lua",

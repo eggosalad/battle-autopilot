@@ -64,6 +64,8 @@ return function(mod)
     { key = "hunt_rod", label = "HUNT: ROD", type = "choice", default = "best",
       choices = { { "BEST", "best" }, { "GOOD ROD", "GOOD_ROD" }, { "OLD ROD", "OLD_ROD" } },
       description = "Each rod finds other Pokemon. BEST if you don't have the one chosen." },
+    { key = "hunt_complete", label = "HUNT: STOP WHEN COMPLETE", type = "toggle", default = false,
+      description = "Stops when you have all that CATCH wants of what lives where you hunt, or of what the rod brings. RARE ONLY then goes on after a rare catch." },
     { key = "hunt_level", label = "HUNT: STOP AT LEVEL", type = "number", default = 0, min = 0, max = 100, step = 1,
       description = "0 is no level. With SWITCH TRAINING it waits for everybody, else for your first Pokemon." },
     { key = "hunt_hp", label = "HUNT: STOP UNDER HP %", type = "number", default = 40, min = 10, max = 90, step = 5,
@@ -561,7 +563,7 @@ return function(mod)
     game, run, badge, leading = event.game, nil, nil, nil
     choose(require("src.core.GameVersion").generation())
     if Game.use then Game.use(game) Hands.use(game) end
-    Hunt.use(game, require("src.core.GameVersion").generation(), Game, Sim)
+    Hunt.use(game, require("src.core.GameVersion").generation(), Game, Sim, function() return options(), extra() end)
   end)
   mod.hooks:wrap("input.key", function(next, g, event, ...)
     if game and event.phase == "pressed" and event.key == "g" then
@@ -580,7 +582,7 @@ return function(mod)
     if run and run.step == "throw" and (Game.numbered or (event.ballId or event.ball) == run.ball.id) then run.thrown = true end
   end)
   mod.events:on("pokemon.caught", function(event)
-    if run then run.caught = true Hunt.caught(run.name or "one", run.uncommon and (Hunt.choosy() or run.shiny)) end
+    if run then run.caught = true Hunt.caught(run.name or "one", run.uncommon and (run.shiny or Hunt.choosy() and not Hunt.collecting())) end
     -- Before the National Dex, FireRed marks nothing above 151.
     local id = tonumber(event.speciesId)
     if id and id > 151 then
