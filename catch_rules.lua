@@ -124,4 +124,23 @@ function Rules.prepare(preps, now, opts)
   return best
 end
 
+-- What a Pokemon's whole plan saves, in balls: one move, or an attack and then sleep or
+-- paralysis. Also the move it would start with. 0 when nothing is worth it.
+function Rules.worth(preps, now, opts)
+  local first = Rules.prepare(preps, now, opts)
+  if not first then return 0 end
+  local best = first.saving
+  for _, hit in ipairs(preps) do
+    if hit.kind == "weaken" and hit.saving > 0 then
+      for _, sick in ipairs(preps) do
+        if sick.kind ~= "weaken" and sick.after > now then
+          local both = math.min(1, hit.after + sick.after - now)
+          best = math.max(best, hit.saving + sick.accuracy * (1 / hit.after - 1 / both) - TURN * (1 + (sick.delay or 0)))
+        end
+      end
+    end
+  end
+  return best, first
+end
+
 return Rules

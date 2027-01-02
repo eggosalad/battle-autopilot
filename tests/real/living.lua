@@ -7,7 +7,7 @@ return function(game)
   local P, Party = require("src.core.game3.pokemon"), require("src.core.game3.party")
   local dir = os.getenv("MODSRC")
   local function part(n, ...) return assert(loadfile(dir .. "/" .. n))(...) end
-  local G = part("gen3.lua", part("catch_rules.lua"), part("living.lua"))
+  local G = part("gen3.lua", part("catch_rules.lua", "catcher.lua"), part("living.lua"))
   session.party = {}
   local t = {}
   for i = 1, 151 do local n = G.missing(session, i) t[#t + 1] = P.name(i) .. "=" .. n end

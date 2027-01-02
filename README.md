@@ -1,4 +1,4 @@
-# Battle Autopilot 0.15.0 (test build)
+# Battle Autopilot 0.16.0 (test build)
 
 Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald,
 HeartGold, SoulSilver, Black and White.
@@ -61,6 +61,11 @@ Against ordinary wild Pokemon it attacks if the risk of knocking the target out 
 10% or less, so a rare critical hit can still do it. Shiny and one-time Pokemon are
 attacked only if they would survive even that. When it throws without weakening
 below your chosen chance, the line at the top left says why.
+
+The whole party counts. If somebody on the bench can weaken the target safely, or put it to
+sleep or paralyze it, clearly better than the one that is out, that one comes in first. It has
+to be worth the free turn this gives the target, and a Pokemon that the target could knock out
+or hurt badly on the way in stays out. At most two such switches in one battle.
 
 A Pokemon that may leave after its turn, such as Abra with Teleport, gets the best ball at
 once instead of being weakened.

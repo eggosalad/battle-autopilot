@@ -199,7 +199,7 @@ function Gen1.preparations(st, _, ball, failed, careful)
   end
   local hp, max = foe.mon.hp, foe.mon.stats.hp
   local function chance(left, sick)
-    return chanceOf(b, ball.id, setmetatable({ hp = left, status = sick or foe.mon.status }, { __index = foe.mon }))
+    return chanceOf(st.source or b, ball.id, setmetatable({ hp = left, status = sick or foe.mon.status }, { __index = foe.mon }))
   end
   local share, loss = math.max(1, math.floor(max / 16)), 0
   if foe.mon.status == "PSN" or foe.mon.status == "BRN" then loss = loss + share * (foe.toxicCounter or 1) end

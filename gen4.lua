@@ -342,7 +342,7 @@ function Gen4.preparations(st, _, ball, failed, careful)
           end
           return crit * share(topCrit) + (1 - crit) * share(top)
         end
-        local now = chanceOf(b, ball.id, hp)
+        local now = chanceOf(st.source or b, ball.id, hp)
         local left, best, danger = hp, -math.huge, 0
         for turn = 1, MOST_HITS do
           local one = risk(left)
@@ -352,7 +352,7 @@ function Gen4.preparations(st, _, ball, failed, careful)
           end
           danger = danger + one
           left = math.max(1, left - (halves and math.max(1, math.floor(left / 2)) or usual))
-          local after = chanceOf(b, ball.id, left)
+          local after = chanceOf(st.source or b, ball.id, left)
           local value = 1 / now - 1 / after - 0.25 * (turn - 1) - 4 * danger
           if value > best then best, prep.after, prep.delay, prep.risk, prep.kind = value, after, turn - 1, danger, "weaken" end
         end
@@ -361,7 +361,7 @@ function Gen4.preparations(st, _, ball, failed, careful)
         local does = move.effect == 1 and "sleep" or move.effect == 67 and "paralyze"
         if does and not (does == "sleep" and INSOMNIA[foe.ability]) and prep.accuracy > 0
             and not (does == "paralyze" and (foe.ability == 7 or move.type == 13 and (foe.primary == 4 or foe.secondary == 4))) then
-          prep.kind, prep.after, prep.delay = does, chanceOf(b, ball.id, hp, does), 0
+          prep.kind, prep.after, prep.delay = does, chanceOf(st.source or b, ball.id, hp, does), 0
           out[#out + 1] = prep
         end
       end

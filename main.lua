@@ -4,6 +4,7 @@ return function(mod)
     return assert(load(assert(mod:read(name)), "@battle_autopilot/" .. name))(...)
   end
   local Rules = part("catch_rules.lua")
+  local Catcher = part("catcher.lua")
   local Living = part("living.lua")
   local Items = part("items.lua")
   -- One set of parts for each generation; the game that is running picks one.
@@ -104,6 +105,7 @@ return function(mod)
   local LONGEST_PLAN, MOST_RUNS = 240, 3   -- training: frames to plan, runs in a row
   local MOST_ITEMS = 5 -- healing items in one battle
   local MOST_FLED = 4  -- tries to leave a battle before it is fought
+  local MOST_CATCHERS = 2   -- switches for a better catch, in one battle
   local TIRED = 0.4    -- with less HP than this, balls are thrown at once
   local BAD = 0.25     -- a wild battle this unlikely to be won goes back to the player
   -- Reasons not to catch that still leave an ordinary battle to be fought.
@@ -149,7 +151,7 @@ return function(mod)
     local worked
     if prep.kind == "weaken" then worked = after.hp < before.hp
     else worked = after.status ~= before.status or after.drowsy end
-    run.failed[prep.slot] = worked and 0 or (run.failed[prep.slot] or 0) + 1
+    prep.failed[prep.slot] = worked and 0 or (prep.failed[prep.slot] or 0) + 1
   end
 
   -- One turn, a step at a time. Each step either moves on or runs out of time.
@@ -374,6 +376,29 @@ return function(mod)
     end
   end
 
+  local function failedOf(place)
+    run.failed[place] = run.failed[place] or {}
+    return run.failed[place]
+  end
+
+  -- Sends in somebody from the bench who prepares this catch clearly better; see
+  -- catcher.lua. own: what the one that is out could do. leaves: it has to go anyway.
+  local function bringCatcher(st, facts, ball, own, leaves)
+    if not option("prepare") or st.double or (run.catchers or 0) >= MOST_CATCHERS then return false end
+    local precious = facts.shiny or facts.oneTime
+    local plan = Rules.planBall(facts.balls, ball, precious)
+    local ok, place, prep = pcall(Sim.quiet, Catcher.find, Sim, Game, Rules, st, { ball = plan, session = session(), failed = run.failed, own = own, free = leaves,
+      opts = { target = option("good") / 100, precious = precious, sleepFirst = facts.oneTime, flees = facts.flees } })
+    if not ok then mod.log:warn("%s", tostring(place)) return false end
+    if not place then return false end
+    badge = ("CATCH: switch to %s for %s, %s now, %s after"):format(Game.nameOf(st.playerParty[place]), prep.name, percent(plan.chance), percent(prep.after))
+    if option("mode") == "auto" then
+      run.catchers = (run.catchers or 0) + 1
+      run.ball, run.prep, run.action, run.step, run.since = nil, nil, { kind = "switch", slot = place }, "pause", tick
+    end
+    return true
+  end
+
   local function think(st)
     local snap = look()
     if not snap or snap.prompt ~= "menu" then return end
@@ -419,7 +444,11 @@ return function(mod)
           local throws, ball = Rules.decide(facts, options())
           facts.fresh, run.rare = true, { ball = throws == "throw" and ball or nil }
         end
-        ponder("turn", { only = "switch" })   -- a fresh one goes on with the catch
+        -- A fresh one goes on with the catch: one that can prepare it, if there is any.
+        facts.fresh = false
+        local throws, ball = Rules.decide(facts, options())
+        facts.fresh = true
+        if throws ~= "throw" or not bringCatcher(st, facts, ball, nil, true) then ponder("turn", { only = "switch" }) end
       elseif FIGHT[detail] and not (rare and detail ~= "caught" and detail ~= "off") then
         -- Only a foe the trainee has met pays it.
         if run.trainee and (st.enemy.participants or {})[run.trainee] and Train.fit(st.playerParty[run.trainee]) then drill()
@@ -436,18 +465,21 @@ return function(mod)
       if act and option("mode") == "auto" then run.ball, run.prep, run.action, run.step, run.since = nil, nil, act, "pause", tick end
       return
     end
-    local prep, foePP, plan, why
+    local prep, foePP, plan, why, prepared
     if option("prepare") and facts.hpShare < TIRED then why = "your HP is getting low"
     elseif option("prepare") and not facts.roamer and run.prepared < MOST_PREPARED then
       local precious = facts.shiny or facts.oneTime
       plan = Rules.planBall(facts.balls, detail, precious or (facts.flees or 0) >= 0.5)
       local preps, leaves
-      preps, leaves, foePP, why = Game.preparations(st, session(), plan, run.failed, precious)
+      preps, leaves, foePP, why = Game.preparations(st, session(), plan, failedOf(st.player.partyIndex), precious)
+      prepared = preps
       prep = Rules.prepare(preps, plan.chance, { target = option("good") / 100, precious = precious,
         sleepFirst = facts.oneTime or leaves, flees = facts.flees })
       if #preps > 0 then why = plan.chance < option("good") / 100 and (facts.flees or 0) > 0 and "it may be gone after its turn" or "it is weak enough" end
     end
+    if option("prepare") and not facts.roamer and run.prepared < MOST_PREPARED and bringCatcher(st, facts, detail, prepared) then return end
     if prep then
+      prep.failed = failedOf(st.player.partyIndex)
       badge = ("CATCH: %s first, %s now, %s after"):format(prep.name, percent(plan.chance), percent(prep.after))
     else
       badge = ("CATCH: %s, %s"):format(detail.name, percent(detail.chance))

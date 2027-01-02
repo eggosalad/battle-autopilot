@@ -316,7 +316,7 @@ function Gen5.preparations(st, _, ball, failed, careful)
           end
           return crit * share(topCrit) + (1 - crit) * share(top)
         end
-        local now = chanceOf(b, ball.id, hp)
+        local now = chanceOf(st.source or b, ball.id, hp)
         local left, best, danger = hp, -math.huge, 0
         for turn = 1, MOST_HITS do
           local one = risk(left)
@@ -326,7 +326,7 @@ function Gen5.preparations(st, _, ball, failed, careful)
           end
           danger = danger + one
           left = math.max(1, left - (halves and math.max(1, math.floor(left / 2)) or usual))
-          local after = chanceOf(b, ball.id, left)
+          local after = chanceOf(st.source or b, ball.id, left)
           local value = 1 / now - 1 / after - 0.25 * (turn - 1) - 4 * danger
           if value > best then best, prep.after, prep.delay, prep.risk, prep.kind = value, after, turn - 1, danger, "weaken" end
         end
@@ -335,7 +335,7 @@ function Gen5.preparations(st, _, ball, failed, careful)
         local does = (move.ailment == SLEEP or move.ailment == PARALYSIS) and move.target ~= 7 and move.ailment
         if does and prep.accuracy > 0 and not (does == SLEEP and AWAKE or LIMBER)[ability] and DRINKS[ability] ~= move.kind
             and not (move.effect == 67 and engine("battle.Rules").multiplier(b, move, foe, own) == 0) then
-          prep.kind, prep.after, prep.delay = does == SLEEP and "sleep" or "paralyze", chanceOf(b, ball.id, hp, does), 0
+          prep.kind, prep.after, prep.delay = does == SLEEP and "sleep" or "paralyze", chanceOf(st.source or b, ball.id, hp, does), 0
           out[#out + 1] = prep
         end
       end
