@@ -7,7 +7,7 @@ local function engine(name) return require("src.core.game3." .. name) end
 
 -- Handed over as they are: read during a turn, never changed by one.
 local SHARED = { ivs = true, evs = true, profile = true, _profile = true, trainer = true, trainerInfo = true,
-  kinds = true, partner = true, trainerB = true, rng = true, log = true, facility = true, partyOwner = true,
+  kinds = true, partner = true, trainerB = true, rng = true, log = true, partyOwner = true,
   terrain = true, resultPolicy = true }
 
 local function copy(value, seen)
@@ -46,6 +46,8 @@ function Sim.copy(st)
   out.log, out.interactiveChoices, out.pendingChoice = {}, nil, nil
   out.dex = nil
   if st.battlers then out.battlers = engine("battle.state").newSlots(out) end
+  -- The Battle Arena, Palace and Dome keep their own books.
+  if st.facility then setmetatable(out.facility, getmetatable(st.facility)) end
   return out
 end
 
@@ -65,9 +67,15 @@ local function adapterFor(st)
   if not adapter then
     adapter = engine("battle.adapter").new(st, function() end)
     local function nothing() end
-    for _, name in ipairs({ "sayText", "sayFail", "say", "playAnim", "statusAnim" }) do adapter[name] = nothing end
+    for _, name in ipairs({ "playAnim", "statusAnim" }) do adapter[name] = nothing end
+    -- Only the referee of the Battle Arena goes by what is said.
+    local function said(self, id) if self._referee and id then self:pushEvent({ kind = "msg", id = id }) end end
+    adapter.sayText = said
+    adapter.say = function(self, _, id) said(self, id) end
+    adapter.sayFail = function(self) said(self, "STRINGID_BUTITFAILED") end
   end
   adapter._st, adapter._events, adapter._syncEffect = st, {}, nil
+  adapter._referee = st.facility and st.facility.kind == "arena"
   return adapter
 end
 Sim.adapterFor = adapterFor
@@ -114,10 +122,39 @@ local function switchIn(st, ad, side, slot)
   if new then Engine.switchInEffects(st, ad, new, { spikes = true }) end
 end
 
+-- In the Battle Palace nobody can be told what to do: only to fight or to switch.
+function Sim.willful(st) return st.facility ~= nil and st.facility.kind == "palace" end
+
+-- The Battle Arena: after three turns a referee decides, on points for attacking,
+-- for what the moves did and for the HP left.
+local function judge(st, ad)
+  local fac = st.facility
+  if fac.counter ~= 2 or st.over or ad:isFainted(st.player) or ad:isFainted(st.enemy) then return end
+  fac:applyJudgment(st, (fac:judge(st)))
+end
+
 -- One full turn, up to the point where somebody must send in a new Pokemon.
 function Sim.turn(st, mine, theirs)
   local Engine = engine("battle.engine")
   local ad = adapterFor(st)
+  local fac = st.facility
+  local arena, palace = fac and fac.kind == "arena", fac and fac.kind == "palace"
+  if arena and st.newTurn then fac:turnStart(st, ad, true) end
+  if palace then
+    if st.newTurn then fac:syncSwitchIns(st) end
+    for id, battler in pairs({ [0] = st.player, st.enemy }) do
+      local hp = ad:hp(battler)
+      if hp > 0 and hp <= ad:maxHp(battler) / 2 and ad:status(battler) ~= "SLP" then fac.flags[id] = true end
+    end
+    fac.unable, fac.selScript = {}, {}
+    local function own(act, id)
+      local battler = id == 0 and st.player or st.enemy
+      if act.kind ~= "move" or act.move == "STRUGGLE" or battler.expLockedMove or battler.expMustRecharge then return act end
+      return fac:actionFor(st, id, ad)
+    end
+    mine, theirs = own(mine, 0), own(theirs, 1)
+  end
+  st.newTurn = true
   st.turn = (st.turn or 0) + 1
   local function act(a, side)
     local row = {}
@@ -153,7 +190,10 @@ function Sim.turn(st, mine, theirs)
       local user = row.user and st[row.user.side]
       if user and not ad:isFainted(user) and user.partyIndex == row.user.partyIndex
           and not ad:isFainted(st.player) and not ad:isFainted(st.enemy) then
-        Engine.resolveMove(user, user.side == "player" and st.enemy or st.player, row.move, row.slot, ad, st, {})
+        local target = user.side == "player" and st.enemy or st.player
+        if arena or palace then
+          fac:resolveMove(st, ad, { kind = "move", user = user.side, battler = user.side == "player" and 0 or 1, move = row.move, slot = row.slot }, {}, user, target)
+        else Engine.resolveMove(user, target, row.move, row.slot, ad, st, {}) end
       end
     end
     Engine.checkEnd(st, ad)
@@ -161,6 +201,7 @@ function Sim.turn(st, mine, theirs)
   if not st.over then
     engine("battle.residuals").collectEvents(ad)
     Engine.checkEnd(st, ad)
+    if arena then judge(st, ad) Engine.checkEnd(st, ad) end
   end
 end
 
@@ -169,18 +210,20 @@ function Sim.replace(st, pickMine)
   if st.over then return end
   local Engine = engine("battle.engine")
   local ad = adapterFor(st)
+  local fixed = st.facility and st.facility.fixedOrder      -- the Arena sends them in as they stand
   for _ = 1, 6 do
     local again = false
     if ad:isFainted(st.player) then
       local slots = Engine.switchCandidates(st, "player")
       if #slots == 0 then break end
-      switchIn(st, ad, "player", pickMine and pickMine(st, slots) or slots[1])
+      switchIn(st, ad, "player", pickMine and not fixed and pickMine(st, slots) or slots[1])
       again = true
     end
     if ad:isFainted(st.enemy) then
       local slots = Engine.switchCandidates(st, "enemy")
       if #slots == 0 then break end
-      local ok, slot = pcall(Engine.mostSuitableMon, st, ad, "enemy")
+      local ok, slot = false, nil
+      if not fixed then ok, slot = pcall(Engine.mostSuitableMon, st, ad, "enemy") end
       switchIn(st, ad, "enemy", ok and slot or slots[1])
       again = true
     end
@@ -246,7 +289,13 @@ function Sim.extras(st)
   local function of(battler)
     return ((battler.expSeeded or battler.expCursed) and -0.15 or 0) + ((battler.substituteHP or 0) > 0 and 0.15 or 0)
   end
-  return of(st.player) - of(st.enemy)
+  local lead = of(st.player) - of(st.enemy)
+  local fac = st.facility
+  if fac and fac.kind == "arena" and not st.over and (fac.counter or 0) > 0 and (fac.counter or 0) <= 2 then
+    local _, _, total = fac:judge(st)
+    lead = lead + 0.06 * fac.counter * (total[0] - total[1])
+  end
+  return lead
 end
 
 -- What the opponent must do, or else a list of what it can do.

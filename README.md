@@ -1,4 +1,4 @@
-# Battle Autopilot 0.13.1 (test build)
+# Battle Autopilot 0.14.0 (test build)
 
 Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald,
 HeartGold, SoulSilver, Black and White.
@@ -18,6 +18,8 @@ HeartGold, SoulSilver, Black and White.
 
 - **Hunt:** press G and it runs back and forth in grass, in a cave or on the water, or fishes,
   battle after battle, for levels, catches or rare Pokemon.
+
+- **Battle Frontier:** in Emerald, press G in any of its seven facilities and it plays round after round.
 
 - **Healing items:** Potions and cures from your bag, in trainer battles, when that wins
   more often than any move or switch. Off until you turn it on, because they are used up.
@@ -91,6 +93,29 @@ out of PP, when a battle is left to you, after 400 steps without a battle (a Rep
 after 40 casts without a bite. The line at the top left says why. It does not heal or walk
 to a Pokemon Center.
 
+### Battle Frontier
+
+Emerald. Set MODE to AUTO and BATTLE COMPUTER to ALL BATTLES, stand in the lobby of a facility
+and press **G**. It signs up at the nearest counter (single, double or multi battles), picks the
+team, answers the questions, walks, battles, and signs up again. G or any other button stops it. Press
+G again to go on, also in the middle of a round.
+
+- **FRONTIER: PLAY UNTIL**: A LOSS, ONE ROUND IS OVER, or I STOP IT, which signs up again after a loss.
+- **FRONTIER: LEVEL**: LEVEL 50 or OPEN LEVEL.
+- **The team**: the first Pokemon of your party that may enter together, so put your best ones
+  first. They need different species and different held items. In the Battle Dome it sends the two of the three
+  that do best against the next opponent.
+- **Battle Factory**: it rents the three that do best against the next opponent, and swaps after a
+  win when that clearly helps.
+- **Battle Pike**: it goes by the hint about one of the three curtains.
+- **Battle Pyramid**: it knows where the exit is, stays out of the trainers' sight where it can,
+  takes items that lie near the way, and heals with them. Your Pokemon may not hold anything there.
+- **Battle Tower, multi battles**: it takes the partner whose Pokemon fit yours best.
+
+The game saves by itself before each round, as it always does there. It never records
+a battle over an old recording. Double battles are played one turn at a time, without looking ahead,
+so long streaks are likelier in single battles. Link battles are left to you.
+
 ### Living dex
 
 It counts your party and boxes (not the day care). Of each species it wants one to
@@ -134,7 +159,7 @@ battle yourself.
 - Roaming Pokemon get the best ball at once.
 - For the living dex, swarms, headbutted trees, radio sounds and the Safari Zone count as
   the wild. Evolutions that can't happen in Johto or Kanto, such as Leafeon, are left out.
-- The Bug-Catching Contest and the Battle Frontier are yours to play.
+- The Bug-Catching Contest and the Battle Frontier of these two games are yours to play.
 
 ## Black and White
 
@@ -196,8 +221,8 @@ SWITCH TRAINING plays its battles even if BATTLE COMPUTER is OFF.
 
 ## When it leaves the battle to you
 
-A shiny or one-time Pokemon it can't catch (no balls, no room), the Battle Frontier,
-the Battle Subway, the Entree Forest, link battles, the Bug-Catching Contest, catching lessons, and anything it does not expect. It runs from ghosts
+A shiny or one-time Pokemon it can't catch (no balls, no room), the Battle Frontier
+of HeartGold and SoulSilver, the Battle Subway, the Entree Forest, link battles, the Bug-Catching Contest, catching lessons, and anything it does not expect. It runs from ghosts
 and from wild battles it expects to lose. Double and larger battles are played one turn at a
 time, without looking ahead or healing items, and the Safari Zone with balls only.
 

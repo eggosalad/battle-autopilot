@@ -29,7 +29,7 @@ local function tutorial(st)
   return st.oldManTutorial or st.pokedude or engine("battle.kinds").isWallyTutorial(st)
 end
 
--- Battle Pyramid and Pike: nothing can be caught there and nothing earned.
+-- The Battle Frontier. In the Pyramid and the Pike nothing wild can be caught, and nothing is earned.
 local function frontier(st)
   local Kinds = engine("battle.kinds")
   return st.pyramid or Kinds.has(st, "frontier") or Kinds.has(st, "pyramid") or Kinds.has(st, "pike")
@@ -133,13 +133,13 @@ function Gen3.facts(st, session, opts, extra, thrown)
   if st.link or st.spectate then special = "link"
   elseif tutorial(st) then special = "tutorial"
   elseif st.safari then special = "safari"
-  elseif st.double then special = "double"
-  elseif st.facility or st.wild and frontier(st) then special = "facility" end
+  elseif st.double then special = "double" end
+  local passing = st.wild and frontier(st) and true or false
   return {
     wild = st.wild and true or false, special = special,
     ghost = st.ghostBattle and true or false,
     species = species, name = Pokemon.name(species),
-    caught = caught, missing = missing,
+    caught = caught or passing, missing = missing, passing = passing,
     shiny = Pokemon.isShiny(mon) and true or false,
     oneTime = (st.legendary or st.wildScripted) and true or false,
     roamer = st.roamer and true or false,
@@ -398,6 +398,7 @@ function Gen3.useBall(id) bagMenu().battleUse(id, nil) end
 
 -- Healing items worth a thought for the Pokemon that is out.
 function Gen3.healers(st, save)
+  if frontier(st) then return {} end      -- no bag there
   return Items.choices(3, st.player.mon, Sim.maxHp(st.player.mon), function(id) return Gen3.ballCount(save, id) end)
 end
 
@@ -418,13 +419,12 @@ local function partyMenu() return require("src.ui.game3.party_menu") end
 
 function Gen3.plain(st)
   return not (st.double or st.safari or st.link or st.spectate or tutorial(st)
-    or st.facility or st.wild and frontier(st) or st.ghostBattle)
+    or st.ghostBattle)
 end
 
--- May the mod press through this battle's text? Not over a link, in a lesson,
--- or at the Battle Frontier.
+-- May the mod press through this battle's text? Not over a link or in a lesson.
 function Gen3.presses(st)
-  return not (st.link or st.spectate or tutorial(st) or st.facility or st.wild and frontier(st))
+  return not (st.link or st.spectate or tutorial(st))
 end
 
 function Gen3.wanted(st, session, opts, extra)
@@ -484,6 +484,7 @@ end
 function Gen3.canRun(st) return (engine("battle.engine").canRun(st, engine("battle")._adapter, st.player)) == true end
 
 function Gen3.actionName(st, act)
+  if act.kind == "move" and st.facility and st.facility.kind == "palace" then return "let it choose" end
   if act.kind == "move" then return engine("battle.moves").displayName(act.move) end
   if act.kind == "item" then return "use " .. act.item.name end
   if act.kind == "keep" then return "stay in" end

@@ -70,9 +70,16 @@ return function(mod)
       description = "0 is no level. With SWITCH TRAINING it waits for everybody, else for your first Pokemon." },
     { key = "hunt_hp", label = "HUNT: STOP UNDER HP %", type = "number", default = 40, min = 10, max = 90, step = 5,
       description = "Of your strongest Pokemon, or of the whole team. It also stops when somebody faints." },
+    { key = "frontier_until", label = "FRONTIER: PLAY UNTIL", type = "choice", default = "loss",
+      choices = { { "A LOSS", "loss" }, { "ONE ROUND IS OVER", "round" }, { "I STOP IT", "stop" } },
+      description = "Emerald. Press G in a facility of the Battle Frontier and it signs up and plays at the counter you stand nearest to." },
+    { key = "frontier_level", label = "FRONTIER: LEVEL", type = "choice", default = "50",
+      choices = { { "LEVEL 50", "50" }, { "OPEN LEVEL", "open" } },
+      description = "The first three of your party that may enter are sent in." },
   })
   local function option(key) return mod.options:get(key) end
   local Hunt = part("hunt.lua", mod, option)
+  local Frontier = part("frontier.lua", mod, option, Items)
   local function options()
     return { catch = option("catch"), reserve = option("reserve"), goodEnough = option("good") / 100,
       maxBalls = option("max"), fancyBalls = option("fancy") }
@@ -115,6 +122,7 @@ return function(mod)
   local function handBack(why)
     run.manual, run.step, badge = true, nil, "YOU PLAY: " .. why
     Hunt.stop("this battle is yours. " .. why)
+    Frontier.stop("this battle is yours. " .. why)
     mod.log:warn("%s", why)
   end
 
@@ -377,6 +385,12 @@ return function(mod)
     run.rare = nil
     run.name, run.special = facts.name, facts.special
     local looking = Hunt.active() and st.wild and not run.special and not facts.ghost
+    -- In the Battle Pike and the Battle Pyramid wild ones only cost HP.
+    if facts.passing and option("mode") == "auto" and (run.fled or 0) < MOST_FLED and Game.canRun(st) then
+      run.fled = (run.fled or 0) + 1
+      run.action, run.step, run.since, badge = { kind = "run" }, "pause", tick, "RUN: nothing to gain from this one"
+      return
+    end
     if looking and run.uncommon == nil then run.uncommon, run.shiny = Hunt.rare(facts), facts.shiny end
     if looking and verdict == "leave" and option("mode") == "auto" then
       if facts.shiny or Hunt.choosy() and run.uncommon and detail ~= "caught" and detail ~= "low_hp" then
@@ -523,11 +537,13 @@ return function(mod)
     local st = mode ~= "off" and session() and Game.battle() or nil
     if not st then
       run, badge = nil, nil
+      if session() and Frontier.field() then return end
       if mode == "auto" and session() then Hands.field(tap, option("battle") ~= "off", mod.input) end
       if session() then Hunt.field() end
       return
     end
     Hunt.battle()
+    Frontier.battle(st)
     if not run or run.st ~= st then run, badge = { st = st, balls = 0, prepared = 0, failed = {} }, nil
       local train = option("train")
       if Game.plain(st) and (train == "all" or train == "wild" and st.wild) and not Sim.serious(st, Game.version(session())) then
@@ -564,10 +580,11 @@ return function(mod)
     choose(require("src.core.GameVersion").generation())
     if Game.use then Game.use(game) Hands.use(game) end
     Hunt.use(game, require("src.core.GameVersion").generation(), Game, Sim, function() return options(), extra() end)
+    Frontier.use(game, require("src.core.GameVersion").generation(), Game, Sim, Computer)
   end)
   mod.hooks:wrap("input.key", function(next, g, event, ...)
     if game and event.phase == "pressed" and event.key == "g" then
-      local ok, mine = pcall(Hunt.toggle)
+      local ok, mine = pcall(function() return Frontier.toggle() or Hunt.toggle() end)
       if not ok then mod.log:error("%s", tostring(mine)) elseif mine then return end
     end
     return next(g, event, ...)
@@ -607,7 +624,7 @@ return function(mod)
 
   mod.hooks:wrap("render.hud", function(next, g, view)
     next(g, view)
-    local badge = badge or Hunt.badge()
+    local badge = badge or Frontier.badge() or Hunt.badge()
     if not badge then return end
     local G = love.graphics
     local r, gr, b, a = G.getColor()
@@ -622,7 +639,7 @@ return function(mod)
   end)
 
   mod.exports.status = function()
-    return { badge = badge or Hunt.badge(), hunt = Hunt.active(), step = run and run.step, balls = run and run.balls,
+    return { badge = badge or Frontier.badge() or Hunt.badge(), hunt = Hunt.active(), frontier = Frontier.active(), step = run and run.step, balls = run and run.balls,
       prepared = run and run.prepared, manual = run and run.manual }
   end
 end

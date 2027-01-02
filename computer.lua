@@ -405,6 +405,11 @@ function Computer:answer(lastSwitched, idle)
     if act.kind ~= "switch" and (not stay or of(act).n > of(stay).n) then stay = act end
   end
   local function chance(act) local e = of(act) return e.n > 0 and e.w / e.n or 0.5 end
+  -- It picks its own move, so only staying or leaving is left to weigh.
+  if Sim.willful and Sim.willful(self.st) and self.kind == "turn" then
+    if best.kind == "switch" and stay and chance(best) - chance(stay) < (lastSwitched and 0.15 or 0.05) then best = stay end
+    return best, of(best).n > 0 and of(best).c / of(best).n or 0.5
+  end
   -- Not back and forth: a second switch in a row has to be clearly better.
   if lastSwitched and self.kind == "turn" and best.kind == "switch" and stay
       and chance(best) - chance(stay) < 0.05 then best = stay end
