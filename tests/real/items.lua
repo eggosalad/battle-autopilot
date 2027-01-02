@@ -79,6 +79,22 @@ return function(game)
       frames = frames + 1
       local st, s = Battle.getState(), mod.status()
       if Battle.isActive() and st and st.player then led = led or P.displayMonName(st.player.mon) .. st.player.mon.level result = st.result or result turns = st.turn or turns end
+      -- TYPES: at every decision, what each move and each bench Pokemon would do to this foe
+      if os.getenv("TYPES") and s.badge and s.badge ~= last and st and st.player and st.enemy and (s.badge:find("FIGHT") or s.badge:find("TRAIN")) then
+        local D, T, B = require("src.core.game3.battle.damage"), require("src.core.game3.battle.types"), require("src.core.game3.battle.state")
+        local function row(user, target)
+          local t = {}
+          for i = 1, 4 do local id = P.moveIdAt(user.mon, i) local m = id and id > 0 and Moves.get(id)
+            if m and (tonumber(m.power) or 0) > 0 then
+              local ok, d = pcall(D.calc, user, target, id, { adapter = Battle._adapter, st = st, weather = st.weather, forceCrit = false, forceRoll = 92 })
+              local _, f = T.typeCalc(m.type, target.type1, target.type2)
+              local e = D.calc and select(1, T.typeCalc(m.type, target.type1, target.type2))
+              t[#t + 1] = P.moveName(id) .. " " .. tostring(ok and d) .. "(" .. tostring(e) .. ")" end end
+          return table.concat(t, ", ")
+        end
+        print(("TYPE %s | %s L%d %d/%d vs %s L%d %d/%d | ours %s | theirs %s"):format(s.badge, P.displayMonName(st.player.mon), st.player.mon.level, st.player.mon.hp, st.player.mon.maxHp, P.displayMonName(st.enemy.mon), st.enemy.mon.level, st.enemy.mon.hp, st.enemy.mon.maxHp, row(st.player, st.enemy), row(st.enemy, st.player)))
+        for i, mon in ipairs(st.playerParty) do if i ~= st.player.partyIndex and mon.hp > 0 then local b = B.makeBattler(mon, "player", { partyIndex = i, id = 0 }) print(("TYPE      bench %s L%d %d/%d | ours %s | theirs %s"):format(P.displayMonName(mon), mon.level, mon.hp, mon.maxHp, row(b, st.enemy), row(st.enemy, b))) end end
+      end
       if s.badge and s.badge ~= last then last = s.badge badges[#badges + 1] = s.badge end
       if s.manual then badges[#badges + 1] = "MANUAL" break end
       quiet = busy() and 0 or quiet + 1

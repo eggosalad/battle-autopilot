@@ -12,6 +12,7 @@ local KEEP_ENTRY = 0.50   -- HP a trainee needs to be sent in later in a battle
 local PAID = 0.90         -- share of tries in which the foe really goes down
 local OUT_COLD = { SLP = true, FRZ = true, sleep = true, freeze = true, [2] = true, [3] = true }
 local COVER_SHARE, COVER_HITS = 0.25, 12    -- HP it needs for that, and attacks it may take for the foe
+local AHEAD = 0             -- an even race or better, see Computer:matchup
 local ALONE_TURNS, FINISH_TURNS = 4, 8
 local function healthy(mon) return mon and not (mon.isEgg or mon.egg) and (tonumber(mon.hp) or 0) > 0 end
 local function share(mon) return (tonumber(mon.hp) or 0) / math.max(1, Sim.maxHp(mon)) end
@@ -118,7 +119,9 @@ local function decide(self)
     end
   end
   if out ~= trainee then
-    -- Better gone than a finisher lost, when leaving is certain.
+    -- One that is not behind goes on, and the battle computer plays it. Else better gone
+    -- than a finisher lost, when leaving is certain.
+    if Computer.ahead(st, out) >= AHEAD then return nil end
     return not self.foeNext and Sim.surelyRuns(st) and { kind = "run" } or nil
   end
   -- 2. The trainee leaves for the finisher that loses least.
@@ -136,7 +139,7 @@ local function decide(self)
         local result = judge(self, slot, turns, keep, cover)
         if result then
           -- Near ties go to the quicker, then to the lower level.
-          local price = result.lost + 0.02 * result.turns + 0.0005 * level(mon) + (cover and 0.05 * Computer.hits(st, slot) or 0)
+          local price = result.lost + 0.04 * result.turns + 0.0005 * level(mon) + (cover and 0.05 * Computer.hits(st, slot) or 0)
           if not cost or price < cost then best, cost = slot, price end
         end
       end

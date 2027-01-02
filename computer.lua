@@ -168,6 +168,23 @@ function Computer.new(st, opts)
   return setmetatable(self, { __index = Computer })
 end
 
+-- The switch with the best matchup is always tried a few times: a search that finds
+-- a sure win at once hardly looks at anything else.
+local LOOKS = 12
+function Computer:mustSee()
+  if self.look == nil then
+    self.look = false
+    local most
+    for _, act in ipairs(self.kind == "turn" and self.acts or {}) do
+      if act.kind == "switch" then
+        local lead = self:matchup(act.slot, true)
+        if not most or lead > most then self.look, most = act, lead end
+      end
+    end
+  end
+  return self.look
+end
+
 function Computer:line()
   local dice = self.dice
   local st = Sim.copy(self.st)
@@ -176,7 +193,10 @@ function Computer:line()
   local node, path, value, chance = self.root, {}, nil, nil
   for depth = 1, DEPTH do
     local acts = depth == 1 and self.acts or Sim.actions(st, "player")
-    local edge, act = choose(node, acts)
+    local edge, act
+    local look = depth == 1 and self:mustSee()
+    if look and node.edges[keyOf(look)].n < LOOKS then edge, act = node.edges[keyOf(look)], look
+    else edge, act = choose(node, acts) end
     path[#path + 1] = { node = node, edge = edge }
     if depth == 1 and self.kind ~= "turn" then
       if self.opts.foeNext then Sim.sendIn(st, "enemy", self.opts.foeNext) end
@@ -268,16 +288,98 @@ function Computer.hits(st, place)
   end)
   return ok and hits or 1
 end
-function Computer:helpless(place)
-  if not self.st.playerParty[place] then return false end
-  self.met = self.met or self.st
-  if self.opts.foeNext and self.met == self.st then
-    self.met = Sim.copy(self.st)
-    Sim.sendIn(self.met, "enemy", self.opts.foeNext)
+-- The position with the foe that is to be fought on the field.
+function Computer:facing()
+  if not self.met then
+    self.met = self.st
+    if self.opts.foeNext then
+      self.met = Sim.copy(self.st)
+      Sim.sendIn(self.met, "enemy", self.opts.foeNext)
+    end
   end
-  return Computer.hits(self.met, place) > MOST_HITS
+  return self.met
+end
+function Computer:helpless(place)
+  return self.st.playerParty[place] ~= nil and Computer.hits(self:facing(), place) > MOST_HITS
 end
 function Computer:weak(place) return Computer.tooWeak(self.st.playerParty, place) or self:helpless(place) end
+
+-- How good the matchup is, types and all: hits it can take for each hit it needs, on
+-- a scale where 0 is an even race and 4 is twice what it takes.
+-- entering: it takes one hit on the way in. Also returns the hits needed.
+local LONG = 20
+function Computer:matchup(place, entering)
+  local lead, need = 0, LONG
+  pcall(function()
+    local st = self:facing()
+    local user = place == st.player.partyIndex and st.player or Sim.fresh(st, place)
+    local back, hp = bestDamage(st, st.enemy, user), user.mon.hp
+    if entering then hp = hp - back end
+    need = math.min(LONG, Computer.hits(st, place))
+    local have = back > 0 and math.min(LONG, math.max(0.25, hp / back)) or LONG
+    if Sim.speed(st, user) > Sim.speed(st, st.enemy) then have = have + 0.5 end
+    lead = 4 * math.log(have / need) / math.log(2)
+  end)
+  return lead, need
+end
+function Computer.ahead(st, place) return (setmetatable({ st = st, opts = {} }, { __index = Computer }):matchup(place)) end
+
+-- Most battles are won about as surely whatever is played, and then the search picks
+-- between good and poor matchups by chance. So among choices that are close, the
+-- matchup decides.
+local CLOSE, CLOSE_BIG, SEEN = 0.05, 0.03, 3
+function Computer:suits(best, chance, of, settled)
+  local margin = self.opts.big and CLOSE_BIG or CLOSE
+  local function close(act) return act == best or of(act).n >= SEEN and chance(best) - chance(act) < margin end
+  local function pick(acts, value)
+    local top, most
+    for _, act in ipairs(acts) do local v = value(act) if v and (not most or v > most) then top, most = act, v end end
+    return top, most
+  end
+  local function strongest(from)
+    local function value(act)
+      if act.kind ~= "move" or not close(act) or not self:hurts(act) then return nil end
+      local dealt, move = Sim.damage(self.st, self.st.player, self.st.enemy, act.move)
+      local accuracy = Sim.accuracy(move)
+      return math.min(dealt / accuracy, self.st.enemy.mon.hp) * accuracy
+    end
+    local act, most = pick(self.acts, value)
+    local own = from and value(from)
+    return act and (not own or most > own * 1.1) and act or from
+  end
+  local entering = self.kind == "turn"
+  local function bench(act)
+    if act.kind ~= "switch" or not close(act) or self:weak(act.slot) then return nil end
+    return (self:matchup(act.slot, entering))
+  end
+  local enter, lead = pick(self.acts, bench)
+  if self.kind == "turn" then
+    local fight = best.kind == "move" and best or nil
+    if best.kind == "switch" then
+      for _, act in ipairs(self.acts) do
+        if act.kind == "move" and close(act) and self:hurts(act) and (not fight or of(act).n > of(fight).n) then fight = act end
+      end
+    end
+    if fight and self:hurts(fight) then fight = strongest(fight)
+    elseif fight then      -- no powder or growl when one hit ends it
+      local attack = strongest()
+      local dealt, move = 0, nil
+      if attack then dealt, move = Sim.damage(self.st, self.st.player, self.st.enemy, attack.move) end
+      if move and Sim.accuracy(move) >= 0.7 and dealt / Sim.accuracy(move) >= self.st.enemy.mon.hp then fight = attack end
+    end
+    if best.kind ~= "move" and best.kind ~= "switch" then return best end
+    if not fight then return enter or best end
+    local now, need = self:matchup(self.st.player.partyIndex)
+    -- Leaving has to gain a fifth, counting the hit it costs; not right after coming in.
+    if enter and not settled and (need >= 3 or now <= 0) and lead - now >= 1 then return enter end
+    return fight
+  end
+  if best.kind ~= "switch" and best.kind ~= "keep" then return best end
+  for _, act in ipairs(self.acts) do
+    if act.kind == "keep" and close(act) and (not enter or self:matchup(self.st.player.partyIndex) > lead - 1) then return act end
+  end
+  return enter or best
+end
 
 -- Whether the foe's hardest hit could take down the one that is out.
 function Computer:inDanger()
@@ -314,6 +416,7 @@ function Computer:answer(lastSwitched, idle)
     end
     if attack and chance(best) - chance(attack) < (PATIENCE[idle + 1] or (best.kind == "move" and 1 or 0.25)) then best = attack end
   end
+  best = self:suits(best, chance, of, lastSwitched or idle >= 3)
   -- A weak one comes in only for a clear gain, and does not stay to faint.
   local out = self.st.player.partyIndex
   local function brings(act) if act.kind == "switch" then return act.slot end return self.kind ~= "replace" and out or nil end

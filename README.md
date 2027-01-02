@@ -1,11 +1,12 @@
-# Battle Autopilot 0.13.0 (test build)
+# Battle Autopilot 0.13.1 (test build)
 
 Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald,
 HeartGold, SoulSilver, Black and White.
 
 - **Battle computer:** plays single battles, wild and trainer. It looks several
   turns ahead with the game's own rules and picks moves, switches and who comes
-  in after a knockout.
+  in after a knockout. When several choices win about as surely, the best type
+  matchup decides.
 - **Hands-off:** in AUTO nothing has to be pressed from the encounter until you
   are back outside. That covers all text, level-ups, evolutions, new moves,
   nicknames (always no), the trainer's words before the battle, double and larger
