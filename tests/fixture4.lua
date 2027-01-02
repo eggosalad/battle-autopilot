@@ -237,7 +237,7 @@ function F.meet(o)
     local load = require("src.core.game4.battle.Trainer").load
     F.class = o.trainer.class
     require("src.core.game4.battle.Trainer").load = function() return o.trainer end
-    g:contest("trainer", 7, done)
+    g:contest("trainer", 7, done, o.second)
     require("src.core.game4.battle.Trainer").load = load
   else
     local mon = Rules.mon

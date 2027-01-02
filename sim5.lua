@@ -234,6 +234,7 @@ function Sim.turn(st, mine, theirs)
 end
 
 local function chance(st, fn, ...) return dice_().with(st.dice or math.random, fn, ...) end
+Sim.chanced = chance
 
 function Sim.sendIn(st, side, slot)
   local b, mon = st.battle, nil

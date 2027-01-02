@@ -21,6 +21,11 @@ end
 play({ party = { m("SAMUROTT", 40, { "SURF", "TACKLE" }), m("ZEBSTRIKA", 40, { "THUNDERBOLT" }), m("CONKELDURR", 30, { "TACKLE" }) },
   trainer = F.trainer({ F.foe("PATRAT", 18), F.foe("HERDIER", 20), F.foe("GIGALITH", 20) }, { format = 1 }) })
 T.eq(F.stuck, false, "a double battle runs to the end") T.eq(F.result, "win", "and is won")
+-- beside a partner
+play({ party = { m("SAMUROTT", 32, { "SURF", "TACKLE" }), m("ZEBSTRIKA", 30, { "THUNDERBOLT" }) }, options = { allyTrainer = F.trainer({ F.foe("AUDINO", 28), F.foe("PATRAT", 20) }) },
+  trainer = F.trainer({ F.foe("PATRAT", 18), F.foe("HERDIER", 20), F.foe("GIGALITH", 20) }, { format = 1 }) })
+T.eq(F.stuck, false, "a battle beside a partner runs to the end") T.eq(F.result, "win", "and is won")
+T.eq(table.concat(F.badges, ";"):find("to win") ~= nil, true, "looking ahead")
 local dice = assert(loadfile(os.getenv("MOD_DIR") .. "/sim5.lua"))().dice(tonumber(os.getenv("SEED") or 3))
 local all, names = {}, {}
 for name in pairs(F.move) do if name ~= "STRUGGLE" then all[#all + 1] = name end end table.sort(all)

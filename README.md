@@ -1,12 +1,15 @@
-# Battle Autopilot 0.14.0 (test build)
+# Battle Autopilot 0.15.0 (test build)
 
 Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald,
 HeartGold, SoulSilver, Black and White.
 
-- **Battle computer:** plays single battles, wild and trainer. It looks several
+- **Battle computer:** plays wild and trainer battles. It looks several
   turns ahead with the game's own rules and picks moves, switches and who comes
   in after a knockout. When several choices win about as surely, the best type
   matchup decides.
+- **Double battles:** it looks ahead for both of your Pokemon together: who hits whom, when to
+  switch, and what not to do to the one beside it. Also beside a partner, and in the triple
+  and rotation battles of Black and White.
 - **Hands-off:** in AUTO nothing has to be pressed from the encounter until you
   are back outside. That covers all text, level-ups, evolutions, new moves,
   nicknames (always no), the trainer's words before the battle, double and larger
@@ -29,8 +32,8 @@ It knows the opponent's full team, but never the dice to come.
 It attacks unless a stat or status move is clearly better, and each turn spent without an
 attack on the same opponent raises that bar, so it does not repeat Leer or Growl for ever.
 
-**Back up your save before the first try.** Tested in the real FireRed, Red, Blue and
-Yellow. LeafGreen, Ruby, Sapphire, Emerald, Gold, Silver, Crystal, HeartGold, SoulSilver, Black and White
+**Back up your save before the first try.** Tested in the real FireRed, Emerald, Red, Blue and
+Yellow. LeafGreen, Ruby, Sapphire, Gold, Silver, Crystal, HeartGold, SoulSilver, Black and White
 were tested with made-up data only.
 
 ## Settings (START > MODS in the game, or MODS in the launcher)
@@ -113,8 +116,7 @@ G again to go on, also in the middle of a round.
 - **Battle Tower, multi battles**: it takes the partner whose Pokemon fit yours best.
 
 The game saves by itself before each round, as it always does there. It never records
-a battle over an old recording. Double battles are played one turn at a time, without looking ahead,
-so long streaks are likelier in single battles. Link battles are left to you.
+a battle over an old recording. Link battles are left to you.
 
 ### Living dex
 
@@ -223,8 +225,8 @@ SWITCH TRAINING plays its battles even if BATTLE COMPUTER is OFF.
 
 A shiny or one-time Pokemon it can't catch (no balls, no room), the Battle Frontier
 of HeartGold and SoulSilver, the Battle Subway, the Entree Forest, link battles, the Bug-Catching Contest, catching lessons, and anything it does not expect. It runs from ghosts
-and from wild battles it expects to lose. Double and larger battles are played one turn at a
-time, without looking ahead or healing items, and the Safari Zone with balls only.
+and from wild battles it expects to lose. Double and larger battles are played
+without healing items and without switch training, and the Safari Zone with balls only.
 
 A target can still end the battle itself, with Self-Destruct, recoil or Roar.
 

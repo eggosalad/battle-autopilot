@@ -424,9 +424,11 @@ end
 function Gen5.canRun(st) return st.wild == true and not Sim.trapped(st.battle) end
 function Gen5.actionName(st, act)
   if act.kind == "move" then
-    local slot = act.slot and st.battle.hero.moves[act.slot]
+    local user = act.place and st.playerParty[act.place] or st.battle.hero      -- rotation: who is turned to the front
+    local slot = act.slot and user.moves[act.slot]
     return slot and st.battle:move(slot.id).name or "go on"
   end
+  if act.kind == "shift" then return "move to the middle" end
   if act.kind == "item" then return "use " .. act.item.name end
   if act.kind == "keep" then return "stay in" end
   if act.kind == "run" then return "run" end

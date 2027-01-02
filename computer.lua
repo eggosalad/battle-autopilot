@@ -49,6 +49,8 @@ local function partyWorth(party)
   return worth, count
 end
 
+Computer.partyWorth = partyWorth
+
 function Computer.score(st)
   if st.over then return st.result == "win" and 1 or st.result == "lose" and 0 or 0.5 end
   local mine, theirs = partyWorth(st.playerParty), partyWorth(st.foeParty)
@@ -240,6 +242,10 @@ end
 function Computer:think(seconds, lines)
   if #self.acts == 0 then return true end
   if #self.acts == 1 then lines = math.min(lines, 40) end   -- only to judge the battle
+  return Computer.timed(self, seconds, lines)
+end
+-- Plays search:line() until the time or the lines are up.
+function Computer.timed(self, seconds, lines)
   local clock = self.opts.clock
   local stop = clock and clock() + seconds
   -- LuaJIT spends longer compiling this than running it: every line takes

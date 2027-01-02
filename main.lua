@@ -7,7 +7,7 @@ return function(mod)
   local Living = part("living.lua")
   local Items = part("items.lua")
   -- One set of parts for each generation; the game that is running picks one.
-  local Game, Sim, Computer, Train, Hands
+  local Game, Sim, Computer, Train, Hands, Duo
   local sets = {}
   local function choose(generation)
     local set = sets[generation]
@@ -18,10 +18,12 @@ return function(mod)
       set.Game = part("gen" .. generation .. ".lua", Rules, Living, set.Sim, Items)
       set.Computer = part("computer.lua", set.Sim)
       set.Train = part("train.lua", set.Sim, set.Computer)
+      if generation > 2 then set.Duo = part("duo.lua", set.Sim, set.Computer, part("pair" .. generation .. ".lua", set.Sim)) end
       set.Hands = part("hands" .. own .. ".lua", set.Game, set.Sim)
       sets[generation] = set
     end
-    Game, Sim, Computer, Train, Hands = set.Game, set.Sim, set.Computer, set.Train, set.Hands
+    Game, Sim, Computer, Train, Hands, Duo = set.Game, set.Sim, set.Computer, set.Train, set.Hands, set.Duo
+    if Duo then Duo.repair() end
   end
 
   mod.options:define({
@@ -30,7 +32,7 @@ return function(mod)
       description = "ADVISE shows the plan. AUTO plays it for you." },
     { key = "battle", label = "BATTLE COMPUTER", type = "choice", default = "all",
       choices = { { "OFF", "off" }, { "TRAINERS ONLY", "trainers" }, { "ALL BATTLES", "all" } },
-      description = "Picks moves and switches in single battles." },
+      description = "Picks moves and switches, in double battles for both of yours together." },
     { key = "items", label = "HEALING ITEMS", type = "choice", default = "off",
       choices = { { "OFF", "off" }, { "BIG BATTLES", "big" }, { "ALL TRAINERS", "trainers" } },
       description = "Lets the battle computer use Potions and cures from your bag. BIG BATTLES: Gym leaders, rivals and the League. Never in wild battles." },
@@ -98,6 +100,7 @@ return function(mod)
   local PAUSE, SETTLE, TIMEOUT, MOST_PREPARED = 24, 8, 600, 12   -- the first three in game steps, 60 to a second
   -- Thinking is spread over frames: a slice each, until enough lines or time.
   local LINES, SLICE, LONGEST = 200, 0.006, 75
+  local PAIR_LINES, PAIR_SLICE, PAIR_LONGEST = 300, 0.010, 120     -- two against two has more to weigh
   local LONGEST_PLAN, MOST_RUNS = 240, 3   -- training: frames to plan, runs in a row
   local MOST_ITEMS = 5 -- healing items in one battle
   local MOST_FLED = 4  -- tries to leave a battle before it is fought
@@ -459,14 +462,76 @@ return function(mod)
 
   local function tap(key) mod.input:tap(game, key) end
 
-  -- Two against two. The replacement after a knockout is the strongest one left.
+  -- Looks ahead for both of ours at once, a little in each frame. Returns what each
+  -- seat does, nil while it is still thinking, and false where it can't.
+  local function paired(st, seat)
+    if not Duo then return false end
+    local key = Duo.key(st) .. "|" .. tostring(seat)
+    local duo = run.duo
+    if not duo or duo.key ~= key then
+      duo = { key = key, since = tick }
+      run.duo = duo
+      local ok, search = pcall(Sim.quiet, Duo.new, st, { seat = seat, seed = tick, clock = love.timer.getTime })
+      if ok then duo.search = search else duo.acts = false mod.log:warn("%s", tostring(search)) end
+    end
+    if duo.acts ~= nil then return duo.acts end
+    local ok, done = pcall(duo.search.think, duo.search, PAIR_SLICE, seat and PAIR_LINES / 2 or PAIR_LINES)
+    if not ok then mod.log:warn("%s", tostring(done)) duo.acts = false return false end
+    if not done and tick - duo.since < PAIR_LONGEST then return nil end
+    local acts, chance, dull = duo.search:answer(run.dull)
+    if acts and not seat then run.dull = math.max(0, (run.dull or 0) + (dull == 0 and -1 or dull > 1 and 1 or 0.5)) end
+    duo.acts, duo.chance, duo.search = acts or false, chance, nil
+    return duo.acts
+  end
+
+  -- "FIGHT: SURF on PIDGEY, about 80% to win"
+  local function spoken(st, act)
+    local name = Game.actionName(st, act)
+    if act.kind == "move" and act.reach == "one" and act.target then
+      local foe = Duo.battler(st, act.target)
+      if foe then name = name .. " on " .. Game.nameOf(foe.mon) end
+    end
+    return ("FIGHT: %s, about %s to win"):format(name, percent(run.duo.chance))
+  end
+  -- ADVISE: only says what it would do.
+  local function adviseBoth(st)
+    if option("battle") == "off" then badge = nil return end
+    local seat = Game.replacing() and Duo.vacant(st)
+    if not seat then
+      local snap = look()
+      if not snap or snap.prompt ~= "menu" and snap.prompt ~= "moves" then return end
+      local acts = paired(st)
+      local act = acts and acts[Duo.active and Duo.active(st) or snap.active]
+      badge = act and spoken(st, act) or nil
+      return
+    end
+    local acts = paired(st, seat)
+    badge = acts and acts[seat] and spoken(st, acts[seat]) or nil
+  end
+
+  -- Two against two.
   local function double(st)
     if not (option("battle") ~= "off") or st.link then return end
     if tick - (run.tapped or 0) < SETTLE then return end
     if Game.replacing() then
-      local place = Game.nextUp(st)
-      if place then run.tapped = tick Game.sendIn(place) end
+      local seat = Duo and Duo.vacant(st)
+      local acts = seat and paired(st, seat)
+      if acts == nil and seat then return end
+      local place = acts and acts[seat] and acts[seat].slot
+      run.tapped = tick
+      if place and not Game.sendIn(place) then return end
+      place = Game.nextUp(st)
+      if place then Game.sendIn(place) end
       return
+    end
+    if run.coming then      -- the party screen, to take one of the two back
+      if Game.partyReady("battle_switch") then
+        local place = run.coming
+        run.coming, run.tapped = nil, tick
+        if Game.sendIn(place) then run.duo.acts = false tap("b") end
+        return
+      elseif tick - run.tapped < TIMEOUT / 4 then return end
+      run.coming, run.duo.acts = nil, false
     end
     local snap = look()
     if not snap then return end
@@ -484,12 +549,21 @@ return function(mod)
     local plan = run.plan2
     if snap.prompt == "menu" or snap.prompt == "moves" then
       local key = Game.turnKey(st) .. "|" .. snap.active
-      if run.turnKey ~= key then
-        run.turnKey, run.plan2 = key, Sim.quiet(Game.doubleMove, st, snap.active, Sim.damage)
-        plan = run.plan2
-        badge = plan and ("FIGHT: %s"):format(plan.name) or nil
+      local acts = paired(st)
+      if acts == nil then return end
+      local act = acts and acts[Duo.active and Duo.active(st) or snap.active]
+      if run.turnKey ~= key or not acts and run.acts2 then
+        run.turnKey, run.acts2 = key, acts
+        if act and act.kind == "move" then plan = { slot = act.slot, target = act.target, name = Game.actionName(st, act), press = Duo.press and Duo.press(st, act) }
+        elseif act then plan = { name = Game.actionName(st, act), press = Duo.press and Duo.press(st, act) }
+        else plan = Sim.quiet(Game.doubleMove, st, snap.active, Sim.damage) end
+        run.plan2 = plan
+        badge = act and spoken(st, act) or plan and ("FIGHT: %s"):format(plan.name) or nil
       end
-      if snap.prompt == "menu" then
+      if snap.prompt == "menu" and act and act.kind == "switch" then
+        run.tapped = tick
+        if submit(snap, { kind = "menu", choice = "party" }) then run.coming = act.slot else run.duo.acts = false end
+      elseif snap.prompt == "menu" then
         run.tapped = tick
         submit(snap, { kind = "menu", choice = "fight" })
       elseif plan and plan.press then
@@ -564,6 +638,7 @@ return function(mod)
       if Hands.battle(tap, option("learn"), mod.input) then return end
       if st.double then return double(st) elseif st.safari then return safari(st) end
     end
+    if mode == "advise" and st.double and Duo and Game.presses(st) then return adviseBoth(st) end
     if mode ~= "auto" and (run.step == "pause" or run.step == "result") then run.step = nil end
     if run.step then
       if run.step ~= "result" and tick - run.since > TIMEOUT then

@@ -68,7 +68,13 @@ function QUIET:_replacement(slot) self.replaceSlot, self.phase, self.need = slot
 
 -- Who stands where is asked all the time.
 function QUIET:position(mon)
-  if self.double then return getmetatable(self).__index.position(self, mon) end
+  if self.double then
+    local a, f = self.allies, self.foes
+    if mon == nil then return nil
+    elseif mon == a[1] then return 1, 1 elseif mon == a[2] then return 1, 2
+    elseif mon == f[1] then return 2, 1 elseif mon == f[2] then return 2, 2 end
+    return nil
+  end
   if mon == self.ally then return 1, 1 elseif mon == self.foe then return 2, 1 end
 end
 
@@ -82,14 +88,22 @@ local function mark(mon)
 end
 function QUIET:_settle(after)
   local now
-  if not self.double and not self.entering and not self.refilling then
-    local a, b = mark(self.ally), mark(self.foe)
-    now = a and b and a .. ";" .. b .. ";" .. (self.weather or "")
-    if now and now == self.settled and self.settledFor == self.ally and self.settledWith == self.foe then return false end
+  local a, f = self.double and self.allies, self.foes
+  local out = a and { a[1] or false, f[1] or false, a[2] or false, f[2] or false } or { self.ally, self.foe }
+  if not self.entering and not self.refilling then
+    local list = {}
+    for i, mon in ipairs(out) do
+      local one = not mon and "-" or self.double and mon.hp <= 0 and "x" or mark(mon)
+      if not one then list = nil break end
+      list[i] = one
+    end
+    now = list and table.concat(list, ";") .. ";" .. (self.weather or "")
+    local for_ = self.settledFor
+    if now and now == self.settled and for_ and for_[1] == out[1] and for_[2] == out[2] and for_[3] == out[3] and for_[4] == out[4] then return false end
   end
   local busy = getmetatable(self).__index._settle(self, after)
-  if busy or not now then self.settled = nil
-  else self.settled, self.settledFor, self.settledWith = now, self.ally, self.foe end
+  if busy or not now then self.settled, self.settledFor = nil, nil
+  else self.settled, self.settledFor = now, out end
   return busy
 end
 
@@ -195,6 +209,8 @@ local function moves(mon)
   return out
 end
 
+Sim.run, Sim.movesOf = run, moves
+
 function Sim.actions(st, side)
   local out, all = moves(st[side].mon)
   if side == "player" and not all and Sim.canSwitch(st) then
@@ -291,9 +307,13 @@ local KEY = { player = "ally", enemy = "foe" }
 local function both(b, one, two, fn, ...)
   local k1, k2 = KEY[one.side], KEY[two.side]
   local a1, a2 = b[k1], b[k2]
+  -- Two against two: one from the bench stands in for one of ours.
+  local seat, gone = b.double and one.side == "player" and not b:position(one.mon) and (b.allies[1] == two.mon and 2 or 1) or nil, nil
+  if seat then gone = b.allies[seat] b.allies[seat] = one.mon end
   b[k1], b[k2] = one.mon, k1 ~= k2 and two.mon or one.mon
   local ok, x, y = pcall(fn, ...)
   b[k1] = a1 if k1 ~= k2 then b[k2] = a2 end
+  if seat then b.allies[seat] = gone end
   if not ok then error(x, 0) end
   return x, y
 end

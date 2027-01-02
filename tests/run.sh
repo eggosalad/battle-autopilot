@@ -8,6 +8,6 @@ case "${GAME:-firered}" in
   gold|silver|crystal) list="sim2 play2 catch2" ;;
   heartgold|soulsilver) list="sim4 play4 catch4 more4" ;;
   black|white) list="sim5 play5 catch5 more5" ;;
-  *) list="throw prepare play train" ;;
+  *) list="throw prepare play train duo" ;;
 esac
 for t in $list heal loop weak type living hunt; do luajit "$here/${t}_test.lua" || exit 1; done

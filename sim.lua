@@ -45,7 +45,13 @@ function Sim.copy(st)
   local out = copy(st, seen)
   out.log, out.interactiveChoices, out.pendingChoice = {}, nil, nil
   out.dex = nil
-  if st.battlers then out.battlers = engine("battle.state").newSlots(out) end
+  if st.battlers then
+    out.battlers = engine("battle.state").newSlots(out)
+    for id = 2, 3 do
+      local second = rawget(st.battlers, id)
+      if second then rawset(out.battlers, id, copy(second, seen)) end
+    end
+  end
   -- The Battle Arena, Palace and Dome keep their own books.
   if st.facility then setmetatable(out.facility, getmetatable(st.facility)) end
   return out
@@ -329,7 +335,8 @@ end
 
 -- What nobody at the table could know is drawn again for every line.
 function Sim.hideDice(st, dice)
-  for _, battler in ipairs({ st.player, st.enemy }) do
+  for id = 0, st.double and 3 or 1 do
+    local battler = id == 0 and st.player or id == 1 and st.enemy or rawget(st.battlers, id) or {}
     if (battler.sleepTurns or 0) > 0 then battler.sleepTurns = dice(1, 4) end
     if (battler.confusionTurns or 0) > 0 then battler.confusionTurns = dice(1, 4) end
   end

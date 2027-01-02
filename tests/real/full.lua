@@ -56,11 +56,11 @@ return function(game)
       ok, why = Bridge.start(Runtime._mod, game, foe, { wild = false, trainerId = id, double = kind == "double" or nil, fade = false, defeatText = "I lost.\\pYou are strong." })
     end
     if ok ~= true then print("RESULT no battle " .. label .. " " .. tostring(why)) break end
-    local badges, last, led, frames, result, quiet = {}, nil, nil, 0, nil, 0
+    local badges, last, led, frames, result, quiet, turns = {}, nil, nil, 0, nil, 0, 0
     while frames < 40000 and quiet < 100 do
       frames = frames + 1
       local st, s = Battle.getState(), mod.status()
-      if Battle.isActive() and st and st.player then led = led or P.displayMonName(st.player.mon) .. st.player.mon.level result = st.result or result end
+      if Battle.isActive() and st and st.player then led = led or P.displayMonName(st.player.mon) .. st.player.mon.level result, turns = st.result or result, st.turn end
       if s.badge and s.badge ~= last then last = s.badge badges[#badges + 1] = s.badge end
       if s.manual then badges[#badges + 1] = "MANUAL" break end
       quiet = busy() and 0 or quiet + 1
